@@ -38,7 +38,7 @@ For example, to start on an XL floor next to either a Shop or a Library, enable 
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | [![Rooms menu with Planetariums on and other room types off](docs/screenshots/rooms.png)](docs/screenshots/rooms.png) | [![Search screen showing the room and curse preferences and reroll count](docs/screenshots/search.png)](docs/screenshots/search.png) |
 
-If a search is taking too long, move or shoot once the prompt appears to keep the current floor.
+By default, rerolls stay behind Isaac's loading animation. Turn on **Settings → Show Search Progress** to see the reroll count and cancellation prompt shown above. Once the prompt appears, move or shoot to keep the current floor. You can always check **Result** afterward.
 
 [Settings guide](docs/settings.md) · [Troubleshooting](docs/settings.md#troubleshooting) · [Changelog](CHANGELOG.md)
 

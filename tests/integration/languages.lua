@@ -67,11 +67,45 @@ return function(ctx)
         assert(rows[3].Display():find(t("Darkness"),1,true))
         assert(s.room == "Shop" and s.curse == "Darkness")
         local run = TRS_TEST_RUN
+        local progress = pages[t("Settings")][3]
+        assert(progress.Display():find(t("Show Search Progress"),1,true))
+        assert(not progress.CurrentSetting())
         local choices = api.set()
         choices:add(2)
         choices:add(24)
-        run.search = {rooms=choices, attempts=12, curses=1, start=Isaac.GetTime()-1200}
+        run.search = {rooms=choices, attempts=12, curses=1, start=Isaac.GetTime()-1200,
+                      showProgress=progress.CurrentSetting()}
         run.ready, run.goalWidth = true, 0
+        run.loading:start()
+        assert(run.loading.sprite:IsLoaded(), "Cannot load the real loading sprite")
+        local hud = Game():GetHUD()
+        local visible = hud:IsVisible()
+        run:postRender()
+        assert(not hud:IsVisible(), "Minimap visible during a hidden search")
+        run:showNotice(run.search, "Hidden progress test")
+        assert(not run.notice and run.loading.nextFrame>0, "Expected only the loading animation")
+        assert(not run.showedProgress and not run.cancelArmed and run.goalWidth==0)
+        local paused = run.search
+        menu.IsVisible = true
+        run:postRender()
+        run:postUpdate()
+        assert(hud:IsVisible() == visible, "Opening MCM did not restore HUD state")
+        menu.IsVisible = false
+        assert(run.search == paused and not run.showedProgress, "MCM canceled a hidden search")
+        for _,initial in ipairs({false, true}) do
+            hud:SetVisible(initial)
+            run.search = paused
+            run:postRender()
+            assert(not hud:IsVisible())
+            run.search = nil
+            run:postRender()
+            assert(hud:IsVisible() == initial, "Search changed another mod's HUD state")
+        end
+        hud:SetVisible(visible)
+        run.search = paused
+        progress.OnChange(true)
+        assert(progress.CurrentSetting())
+        run.search.showProgress = progress.CurrentSetting()
         run:postRender()
         assert(run.showedProgress and table.concat(run.goals, " "):find(t("Shop"),1,true))
         run.search = nil

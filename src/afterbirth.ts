@@ -11,6 +11,7 @@ import {
   saveLegacyMenu,
 } from "./legacyMenu";
 import { createOverlay, playerInput } from "./legacySearchScreen";
+import { LoadingScreen } from "./loadingScreen";
 import {
   applyCurse,
   canFitAnotherReroll,
@@ -47,6 +48,7 @@ class Search {
   readonly direct: number | undefined;
   readonly challenge: Challenge;
   readonly extended: boolean;
+  readonly showProgress = config.showSearchProgress;
 
   attempts = 0;
   placement = Game().GetLevel().GetDungeonPlacementSeed();
@@ -276,6 +278,7 @@ export function initAfterbirth(): void {
   let active: Search | undefined;
   let direct: number | undefined;
   let generated = false;
+  const loading = new LoadingScreen();
   let overlay: ReturnType<typeof createOverlay> | undefined;
   let quickElapsed = 0;
   const clear = () => {
@@ -313,12 +316,18 @@ export function initAfterbirth(): void {
     let before = start;
     let count = 0;
     for (;;) {
+      const inMenu = menuOpen();
+      if (inMenu && !s.showProgress) {
+        active = s;
+        hold();
+        return;
+      }
       if (
+        inMenu ||
         !eligible(game, s.challenge) ||
-        game.GetLevel().GetDungeonPlacementSeed() !== s.placement ||
-        menuOpen()
+        game.GetLevel().GetDungeonPlacementSeed() !== s.placement
       ) {
-        finish(s, menuOpen() ? "Stopped by menu" : "Interrupted");
+        finish(s, inMenu ? "Stopped by menu" : "Interrupted");
         return;
       }
       ({ direct } = s);
@@ -357,6 +366,9 @@ export function initAfterbirth(): void {
       const s = begin(Game());
       if (s !== undefined && !complete(s)) {
         batch(s);
+        if (active !== undefined) {
+          loading.start();
+        }
         quickElapsed = Isaac.GetTime() - s.start;
       }
     });
@@ -385,15 +397,17 @@ export function initAfterbirth(): void {
   });
   mod.AddCallback(ModCallback.POST_RENDER, () => {
     const s = active;
-    if (
-      s === undefined ||
-      !s.ready ||
-      menuOpen() ||
-      Isaac.GetTime() - s.start < 1000
-    ) {
+    if (s === undefined || menuOpen()) {
       return;
     }
     guarded(() => {
+      const room = Game().GetRoom();
+      const center = room.WorldToScreenPosition(room.GetCenterPos());
+      const now = Isaac.GetTime();
+      loading.render(Math.round(center.X * 2), Math.round(center.Y * 2), now);
+      if (!s.showProgress || !s.ready || now - s.start < 1000) {
+        return;
+      }
       if (!s.shown) {
         s.shown = true;
         s.armed = !playerInput();

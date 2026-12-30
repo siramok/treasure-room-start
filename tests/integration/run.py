@@ -339,9 +339,12 @@ def run_case(profile, mod, case, bundle, args, language=0):
         write_json(mod / "save1.dat", {"trsLegacy": {"config": {
             "enableTreasureRoomType": False, "enableBedroomRoomType": True,
             "enableLevelCurses": True, "enableLevelCurseDarkness": True,
-            "extendedSearch": True}}})
+            "extendedSearch": True, "showSearchProgress": True}}})
     else:
-        write_json(slot / "save1.dat", legacy_config(room))
+        preferences = legacy_config(room)
+        if case in ("showcase", "coop"):
+            preferences["modConfigMenu"]["persistent"]["config"]["showSearchProgress"] = True
+        write_json(slot / "save1.dat", preferences)
     dest = mod / "candidate.lua"
     stage_test = case in rooms or case in ("benchmark", "baseline", "mechanics", "languages", "latency", "entrances", "abp-fixtures")
     if case == "coop" and language == "during":
@@ -389,7 +392,7 @@ def run_case(profile, mod, case, bundle, args, language=0):
         (mod / "legacy_check.lua").write_text(legacy + "\n" + bundle.read_text(encoding="utf8"),
                                              encoding="utf8", newline="\n")
         checks = [s for s in play("compare", "stage") if s.startswith("DOOR ")]
-        require("DOOR Afterbirth+ simulated checks=19" in checks, "Legacy branch not exercised")
+        require("DOOR Afterbirth+ simulated checks=20" in checks, "Legacy branch not exercised")
         return checks
     if case in rooms:
         first = play("start", "fresh")

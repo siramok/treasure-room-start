@@ -2,7 +2,15 @@
 -- chunk, never start a real run or read/write the user's settings.
 -- cspell:disable
 local report, json = Isaac.DebugString, require("json")
-local Sprite = setmetatable({}, {__class={}})
+local opts, menu, callbacks, storage = {}, {}, {}, nil
+local function Vector(x,y) return {X=x,Y=y} end
+local function Color() return {} end
+local Sprite = setmetatable({}, {__class={}, __call=function()
+    return {Load=function(_,path) assert(path=="gfx/ui/loading.anm2") end,
+        IsLoaded=function() return true end, GetDefaultAnimation=function() return "Loading" end,
+        IsFinished=function() return false end, Play=function() end, Update=function() end,
+        Render=function() opts.covered=true end}
+end})
 local Options = nil
 local _G = {
     RoomType = {ROOM_DEFAULT=1, ROOM_SHOP=2, ROOM_TREASURE=4, ROOM_MINIBOSS=6,
@@ -12,7 +20,6 @@ local _G = {
         CURSE_OF_THE_UNKNOWN=8, CURSE_OF_MAZE=32, CURSE_OF_BLIND=64},
     ModCallbacks = {MC_POST_CURSE_EVAL=12}
 }
-local opts, menu, callbacks, storage = {}, {}, {}, nil
 local mod = {
     HasData=function() return storage ~= nil end,
     LoadData=function() return assert(storage) end,
@@ -99,6 +106,7 @@ local Isaac = {
 }
 local Input = {
     GetActionValue=function(_,device)
+        opts.readInput=true
         assert(device==player.ControllerIndex)
         return opts.held and 1 or 0
     end,
@@ -144,6 +152,7 @@ local function tests()
         assert(result("Matched",0).room=="Treasure")
         assert(#menu.Rooms==9 and not setting("Rooms","Planetariums"))
         assert(setting("Rooms","Treasure Rooms").CurrentSetting())
+        assert(not setting("Settings","Show Search Progress").CurrentSetting())
     end)
     check("continue",function()
         local prior=storage
@@ -204,9 +213,21 @@ local function tests()
         for i=1,220 do call(1) end
         result("Reroll limit reached",1000)
     end)
+    check("hidden search",function()
+        start({ms=50,after=26},{extendedSearch=true})
+        for i=1,18 do call(1); call(2) end
+        assert(opts.covered and not opts.drawn and not opts.readInput)
+        ModConfigMenu.IsVisible=true
+        call(2); call(1)
+        assert(opts.count==21)
+        ModConfigMenu.IsVisible=false
+        for i=1,5 do opts.held=i%2==0; call(1); call(2) end
+        assert(not opts.drawn and not opts.readInput)
+        result("Matched",26)
+    end)
     check("cancellation",function()
         for device=0,1 do
-            start({controller=device,ms=50,held=true})
+            start({controller=device,ms=50,held=true},{showSearchProgress=true})
             assert(opts.count==3 and player.ControlsCooldown==2)
             for i=1,16 do call(1); call(2) end
             assert(not opts.drawn and opts.count==19)
@@ -341,7 +362,7 @@ local function tests()
             end
         end
     end)
-    assert(n==19)
+    assert(n==20)
     report("[TRS-IT] DOOR Afterbirth+ simulated checks="..n)
 end
 

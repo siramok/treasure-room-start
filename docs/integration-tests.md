@@ -38,6 +38,8 @@ pnpm test:integration --edition abp --suite abp-fixtures --slot 3
 pnpm test:integration --edition abp --suite relocation --slot 3 --room curse library --controlled
 ```
 
+The `smoke` suite checks that a save without **Show Search Progress** starts with it off. It enables the option through MCM, verifies it after relaunch, cancels a visible search, then checks that Restore Defaults turns the option off again. The `languages` suite checks both modes. Tests that need a visible cancellation hint opt in explicitly.
+
 The `edition` suite uses the unmodified build. It changes settings through MCM, starts another run, checks for an uncursed Shop, then verifies the settings and floor through both Continues. If Steam moved MCM, supply its directory with `--mcm`. For Afterbirth+ the runner also backs up and temporarily sets aside the separate Documents mod folder. A profile or mod folder that was absent before the test is absent again afterward. The recovery command reads the active edition from the backup record. Do not change DLC or run Isaac until the runner reports successful restoration.
 
 The `abp-search` suite starts with a Bedroom and Darkness selected on a copy of the save. It waits for an extended search, posts a key to the verified private window and checks the saved result, curse and return of control. It retries up to five starts if a search finishes too soon. The test records consecutive repeated placement seeds, whose frequency varies by run. The simulated Afterbirth+ tests also cover repeated seeds deterministically, both with and without a new level callback.

@@ -27,6 +27,7 @@ class Config {
   enableChallenges = true;
   enableModdedCharacters = true;
   extendedSearch = true;
+  showSearchProgress = false;
 }
 
 export const saved = {
@@ -233,8 +234,15 @@ export function buildMenu(
     "extendedSearch",
     "Keep Searching",
     "Allow up to 1,000 tries for rare starts.",
-    "Move or shoot to keep the current floor.",
     "Turn off for a quick search only.",
+  );
+  toggle(
+    "Settings",
+    "showSearchProgress",
+    "Show Search Progress",
+    "Show progress after one second.",
+    "Move or shoot to stop when prompted.",
+    "Off also disables cancellation.",
   );
   toggle(
     "Settings",

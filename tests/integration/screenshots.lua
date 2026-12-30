@@ -4,16 +4,12 @@ return function(ctx, translate, run, choices)
     local menu = ModConfigMenu
     local pages = {
         {"search"}, {"rooms", "Rooms"}, {"curses", "Curses"},
-        {"settings", "Settings"}, {"result", "Result"}, {"about", "About"}
+        {"settings", "Settings", 3}, {"result", "Result"}, {"about", "About"}
     }
     local index, requested = 1, false
     local start = Isaac.GetTime()
-    local search = {rooms=choices, attempts=12, curses=1, start=start-1500}
+    local search = {rooms=choices, attempts=12, curses=1, start=start-1500, showProgress=true}
     ctx.log(("VIEW %dx%d"):format(Isaac.GetScreenWidth(), Isaac.GetScreenHeight()))
-    run.loading = Sprite()
-    run.loading:Load("gfx/ui/loading.anm2", true)
-    assert(run.loading:IsLoaded(), "Cannot load the real loading sprite")
-    run.loading:Play(run.loading:GetDefaultAnimation(), true)
     return function()
         local elapsed = Isaac.GetTime() - start
         local page = pages[index]
@@ -35,7 +31,7 @@ return function(ctx, translate, run, choices)
                 return ctx.finish()
             end
             if not menu.IsVisible then menu.OpenConfigMenu() end
-            menu.TRSSelectPage(translate(pages[index][2]))
+            menu.TRSSelectPage(translate(pages[index][2]), pages[index][3])
         end
     end
 end

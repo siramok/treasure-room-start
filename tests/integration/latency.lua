@@ -35,6 +35,7 @@ return function(ctx)
             if k:match("RoomType$") or k:match("^enableLevelCurse") then config[k] = false end
         end
         config.enableLevelCurses, config.extendedSearch = false, true
+        config.showSearchProgress = true
         current = filters[index]
         for _, room in ipairs(current) do config["enable" .. room .. "RoomType"] = true end
         Isaac.ExecuteCommand("reseed")

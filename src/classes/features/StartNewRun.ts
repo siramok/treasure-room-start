@@ -23,6 +23,7 @@ import {
 import { challengeFilters, isCustomChallenge } from "../../challenges";
 import { shouldMoveTreasure } from "../../classicStart";
 import { LOG_HEADER, MOD_NAME } from "../../constants";
+import { LoadingScreen } from "../../loadingScreen";
 import { gameLanguage, translate } from "../../localization";
 import {
   CURSE_OPTIONS,
@@ -53,8 +54,6 @@ import {
 } from "../../searchText";
 
 const SEARCH_DETAILS_MS = 1000;
-const BLACK = Color(0, 0, 0, 1);
-const WHITE = Color(1, 1, 1, 1);
 const REMAP_GAMEPADS =
   isRepentancePlus() &&
   !isRepentogon() &&
@@ -102,6 +101,7 @@ interface Search {
   readonly curses: number | undefined;
   readonly direct: number | undefined;
   readonly extended: boolean;
+  readonly showProgress: boolean;
   readonly allowEden: boolean;
   readonly classic: boolean;
   readonly naturalStart: boolean;
@@ -112,18 +112,30 @@ interface Search {
 export class StartNewRun extends ModFeature {
   private search: Search | undefined;
   private forcedCurse: number | undefined;
-  private loading: Sprite | undefined;
+  private readonly loading = new LoadingScreen();
+  private hidHUD = false;
   private notice: string | undefined;
   private noticeUntil = 0;
   private ready = false;
   private quickElapsed = 0;
-  private nextAnimationFrame = 0;
   private goals: readonly string[] = [];
   private goalWidth = 0;
   private showedProgress = false;
   private cancelArmed = false;
 
-  private showNotice(message: string): void {
+  // Isaac draws the minimap over the loading sprite. Leave an already hidden HUD alone.
+  private restoreHUD(): void {
+    if (!this.hidHUD) {
+      return;
+    }
+    game.GetHUD().SetVisible(true);
+    this.hidHUD = false;
+  }
+
+  private showNotice(search: Search, message: string): void {
+    if (!search.showProgress) {
+      return;
+    }
     this.notice = `TRS: ${message}`;
     // New Run can spend several seconds in the native intro before the first update.
     this.noticeUntil = 0;
@@ -215,7 +227,7 @@ export class StartNewRun extends ModFeature {
         return undefined;
       }
       if (this.showedProgress) {
-        this.showNotice(countNotice("Matched", search.attempts));
+        this.showNotice(search, countNotice("Matched", search.attempts));
       }
       Isaac.DebugString(
         `${LOG_HEADER} matched after ${search.attempts} reseeds in ${elapsed} ms`,
@@ -232,6 +244,7 @@ export class StartNewRun extends ModFeature {
         ? "No room match. Keeping this floor."
         : "No curse match. Keeping this floor.";
       this.showNotice(
+        search,
         translate(
           result === "conflict"
             ? "Another effect prevented the requested curse."
@@ -247,6 +260,7 @@ export class StartNewRun extends ModFeature {
 
   @CallbackCustom(ModCallbackCustom.POST_GAME_STARTED_REORDERED, undefined)
   postGameStarted(continued: boolean): void {
+    this.restoreHUD();
     this.search = undefined;
     this.showedProgress = false;
     this.cancelArmed = false;
@@ -310,6 +324,7 @@ export class StartNewRun extends ModFeature {
       direct,
       // Avoid running down the clock in SPEED!
       extended: config.extendedSearch && challenge !== Challenge.SPEED,
+      showProgress: config.showSearchProgress,
       allowEden: plus,
       classic,
       naturalStart: !plus && challenge === Challenge.NULL,
@@ -320,21 +335,17 @@ export class StartNewRun extends ModFeature {
     }
     if (search !== undefined && !search.extended) {
       recordSearch(search, "Quick search ended");
-      this.showNotice(translate("Quick search ended. Keeping this floor."));
+      this.showNotice(
+        search,
+        translate("Quick search ended. Keeping this floor."),
+      );
       return;
     }
     this.search = search;
     if (search !== undefined) {
       holdPlayerControls();
       this.goalWidth = 0;
-      if (this.loading === undefined) {
-        this.loading = Sprite();
-        this.loading.Load("gfx/ui/loading.anm2", true);
-      }
-      if (this.loading.IsLoaded()) {
-        this.loading.Play(this.loading.GetDefaultAnimation(), true);
-        this.nextAnimationFrame = 0;
-      }
+      this.loading.start();
       this.quickElapsed = Isaac.GetTime() - start;
     }
   }
@@ -362,7 +373,10 @@ export class StartNewRun extends ModFeature {
       const pressed = playerTookControl();
       if (pressed && this.cancelArmed) {
         recordSearch(search, "Stopped by player");
-        this.showNotice(countNotice("Stopped by player", search.attempts));
+        this.showNotice(
+          search,
+          countNotice("Stopped by player", search.attempts),
+        );
         return;
       }
       this.cancelArmed = !pressed;
@@ -373,6 +387,11 @@ export class StartNewRun extends ModFeature {
     let count = 0;
     for (;;) {
       const menuOpen = menuIsOpen();
+      if (menuOpen && !current.showProgress) {
+        this.search = current;
+        holdPlayerControls();
+        return;
+      }
       if (
         menuOpen ||
         !inStartingRoom() ||
@@ -401,15 +420,23 @@ export class StartNewRun extends ModFeature {
   postRender(): void {
     const { search, loading, notice } = this;
     // Cover pending rerolls with the native animation, even before the first playable frame.
+    if (search === undefined && this.hidHUD) {
+      this.restoreHUD();
+    }
     if (search === undefined && (notice === undefined || !this.ready)) {
       return;
     }
     if (menuIsOpen()) {
-      this.search = undefined;
+      this.restoreHUD();
+      if (search?.showProgress === true) {
+        recordSearch(search, "Stopped by menu");
+        this.search = undefined;
+      }
       this.notice = undefined;
       return;
     }
     if (game.IsPaused()) {
+      this.restoreHUD();
       return;
     }
     const height = Isaac.GetScreenHeight();
@@ -426,24 +453,14 @@ export class StartNewRun extends ModFeature {
     }
     const width = Isaac.GetScreenWidth();
     const now = Isaac.GetTime();
-    if (loading !== undefined && loading.IsLoaded()) {
-      if (now >= this.nextAnimationFrame) {
-        if (loading.IsFinished()) {
-          loading.Play(loading.GetDefaultAnimation(), true);
-        }
-        loading.Update();
-        this.nextAnimationFrame = now + 1000 / 30;
+    loading.render(width, height, now);
+    if (!search.showProgress) {
+      const hud = game.GetHUD();
+      if (hud.IsVisible()) {
+        hud.SetVisible(false);
+        this.hidHUD = true;
       }
-      // Fit the 480 by 270 animation by height. Fill the sides separately on wide screens.
-      const scale = height / 270;
-      if (width > 480 * scale) {
-        loading.Color = BLACK;
-        loading.Scale = Vector(width / 480, scale);
-        loading.Render(Vector(0, 0));
-        loading.Color = WHITE;
-      }
-      loading.Scale = Vector(scale, scale);
-      loading.Render(Vector((width - 480 * scale) / 2, 0));
+      return;
     }
     // Only accept a fresh press after the player has seen how to cancel.
     if (!this.ready || now - search.start < SEARCH_DETAILS_MS) {
@@ -487,6 +504,7 @@ export class StartNewRun extends ModFeature {
 
   @Callback(ModCallback.PRE_GAME_EXIT)
   preGameExit(): void {
+    this.restoreHUD();
     this.search = undefined;
     this.notice = undefined;
   }

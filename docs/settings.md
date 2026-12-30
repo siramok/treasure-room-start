@@ -25,17 +25,20 @@ Select **Result** or **About** with Enter or A to bring the page into focus. Bot
 
 - **Enable TRS** turns all start changes on or off. When off, you can still edit the other settings. TRS keeps your preferences and last result.
 - **Keep Searching** allows the search to continue after the first 150 ms of work. Turn it off for a quick attempt. A floor already loading can take longer.
+- **Show Search Progress** is off by default, including when you upgrade. Turn it on to see the search details and enable cancellation. This does not change the search limit.
 - **Challenges** lets TRS check [compatible challenges](#challenges). Turn it off to leave all challenge starts alone.
 
-All three switches are on by default.
+**Enable TRS**, **Keep Searching** and **Challenges** are on by default.
 
 ## How the search works
 
 On a new run, TRS checks the original floor before rerolling within that same run. Repentance+ already guarantees nearby treasure on ordinary first floors. XL floors remain an exception.
 
-Quick matches finish silently. After a second of active searching, excluding the game intro, the loading screen shows **Treasure Room Start**, the requested rooms and curses, and a count of up to 1,000 rerolls. “Treasure or Planetarium” means either room qualifies. During extended searches, TRS measures the cost of each reroll and can try up to four floors per update. Slow floors get an update to themselves. The first qualifying floor still wins.
+By default you see only Isaac's loading animation. TRS ignores input during the search, so moving or shooting won't stop it. Opening Mod Config Menu pauses a hidden search until you close the menu. TRS keeps the outcome in **Result**, including when a search reaches its limit.
 
-**Once the hint appears, move or shoot with the keyboard or either controller stick to stop and keep the current floor.** If you were already holding a key or stick, release it first. In local co-op, any joined player can stop the search. Opening Mod Config Menu also cancels it. Extended searches have no time limit. The game timer advances while TRS searches. Pressing R uses Isaac's own restart fade.
+With **Show Search Progress** on, the room and curse choices, reroll count and cancellation hint appear after a second of active searching. The game intro doesn't count toward that second. **Move or shoot once the hint appears to keep the current floor.** Release any held direction first. Any joined player can stop a search in local co-op. Opening Mod Config Menu also stops the search with this setting on.
+
+Extended searches stop after 1,000 rerolls. TRS measures the cost of each reroll and can try up to four floors per update. Slow floors get an update to themselves. The first qualifying floor still wins. The game timer advances during the search.
 
 TRS searches only on Normal and Hard, including compatible challenges. It skips Greed, Greedier, unknown difficulties, Victory Laps and manually seeded runs. A mod that uses an ordinary Normal or Hard run without a challenge ID can look identical to the base game.
 
@@ -100,5 +103,5 @@ On Repentance and Repentance+, TRS follows Isaac's language setting. Menus, sear
 ## Troubleshooting
 
 - **The mod seems to do nothing.** Check that **Settings → Enable TRS** is on. TRS accepts the original floor if it already matches. For an obvious test, enable only Shops and start a new run. If Treasure Rooms is also on, nearby treasure can satisfy the search by itself.
-- **A search takes too long.** Planetariums must be unlocked. Only 13 of 1,962 non-XL floors in [one sample](repentance-plus-plan.md) contained a planetarium, and just six had one near spawn. Even 1,000 rerolls can miss. Move or shoot once the hint appears to stop. Select more room types or turn off **Keep Searching** for future runs.
+- **A search takes too long.** Planetariums must be unlocked. Only 13 of 1,962 non-XL floors in [one sample](repentance-plus-plan.md) contained a planetarium, and just six had one near spawn. Even 1,000 rerolls can miss. Select more room types or turn off **Keep Searching** for a quick attempt. Enable **Show Search Progress** if you want to stop searches manually.
 - **An old setup behaves unexpectedly.** Select **TR Start → Settings → Restore Defaults** twice within four seconds to reset all preferences, including any grayed-out curse choices. Move off the row to cancel. Defaults apply to the next new run.
