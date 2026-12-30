@@ -5,6 +5,7 @@ return function(ctx)
     local g, t, test = ctx.game, TRS_ROOM, ctx.test
     local abp = TRS_EDITION == "abp"
     local prepare = TRS_CONTROLLED and require("abp-fixtures").prepare
+    if TRS_XL_FIXTURE then prepare = require("xl-fixture") end
     local bedroom, dice, secret = t == 18 or t == 19, t == 21, t == 7
     local single = t == 12 or t == 24 or (abp and t == 2)
     local partial = dice or bedroom
@@ -12,6 +13,7 @@ return function(ctx)
     local here, far, source = TRS_NEAR, TRS_FAR, TRS_SOURCE
     local before, stage, pending, resumed, vector, api, choices, hp
     local ticks, samples, levels = 0, 0, 0
+    local diagnostics = TRS_DIAGNOSTICS and require("diagnostics")(ctx)
     local offsets = {-1,-13,1,13}
     local function advance(s)
         stage, ticks = s, 0
@@ -37,6 +39,11 @@ return function(ctx)
         end
     end))
     api = require("candidate")
+    if TRS_XL then
+        test:AddCallback(ModCallbacks.MC_POST_CURSE_EVAL,function()
+            if stage=="find" then return LevelCurse.CURSE_OF_LABYRINTH end
+        end)
+    end
     choices = api.set()
     choices:add(t)
 
@@ -47,7 +54,7 @@ return function(ctx)
     end
     local function sig(d)
         return ("%d.%d.%d.%d/%u/%u/%u"):format(d.Data.Type,d.Data.Variant,
-            d.Data.Subtype,d.Data.Shape,d.SpawnSeed,d.AwardSeed,d.DecorationSeed)
+            d.Data.Subtype,d.Data.Shape,d.SpawnSeed,d.AwardSeed,d.DecorationSeed)..(abp and "" or "/"..d.Flags)
     end
     local function status(d)
         return ("%d.%d.%d.%s.%s.%s"):format(d.TargetRoomType,d:GetVariant(),d.State,
@@ -59,33 +66,77 @@ return function(ctx)
         local d = doorAt(here)
         assert(l:GetCurrentRoomIndex() == l:GetStartingRoomIndex())
         assert(a.Data.Type == t and b.Data.Type == source and d.TargetRoomType == t)
+        local other = ""
+        if TRS_XL then
+            assert(l:GetCurses()==LevelCurse.CURSE_OF_LABYRINTH)
+            ctx.each(function(room)
+                if room.Data.Type==4 and room.SafeGridIndex~=far then
+                    assert(other=="")
+                    other=" other="..room.SafeGridIndex.."="..sig(room)
+                end
+            end)
+            assert(source==4 and other~="","Missing second XL treasure")
+        end
         return ("%u/%u/%d %d=%s %d=%s door=%s map=%d,%d hp=%d keys=%d bombs=%d"):format(
             g:GetSeeds():GetStartSeed(), l:GetDungeonPlacementSeed(), l:GetCurses(),
             here,sig(a),far,sig(b),status(d),a.DisplayFlags,b.DisplayFlags,
-            p:GetHearts(),p:GetNumKeys(),p:GetNumBombs())
+            p:GetHearts(),p:GetNumKeys(),p:GetNumBombs())..other
     end
     local function sample()
         local l = g:GetLevel()
+        -- Two keys improve the odds of a real Dice Room replacing a Sacrifice
+        -- Room. Only the isolated fixture uses this boost, never the mod.
+        if TRS_XL and dice and samples==0 then
+            Isaac.GetPlayer(0):AddKeys(2)
+            ctx.log("CHECK XL fixture given two keys during discovery")
+        end
         for i=1,12 do
             samples = samples+1
+            if diagnostics and samples%500==0 then diagnostics.report() end
             if samples % 500 == 0 then ctx.log("Looking for "..TRS_CASE.." "..samples) end
             assert(samples < 12500,"No compatible layout")
             Isaac.ExecuteCommand("reseed")
-            if l:GetCurses() == 0 and (abp or (l:GetDungeonPlacementSeed() // 256) % 5 ~= 0) then
+            if TRS_XL and samples==10 then assert(l:GetCurses()==2,"XL unavailable on this save") end
+            if (TRS_XL and l:GetCurses()==2) or
+                (not TRS_XL and l:GetCurses()==0 and (abp or (l:GetDungeonPlacementSeed() // 256) % 4 ~= 0)) then
                 local controlled = prepare and prepare(ctx,t)
-                local sources, targets, adjacent = {}, {}, false
+                local sources, targets, treasures, doors = {}, {}, {}, {}
+                local start, total, adjacent = l:GetStartingRoomIndex(), 0, false
+                ctx.doors(function(d)
+                    if start+offsets[d.Slot+1]==d.TargetRoomIndex then doors[d.TargetRoomIndex]=d end
+                end)
                 ctx.each(function(d)
-                    local idx = d.SafeGridIndex
-                    local delta = math.abs(idx-l:GetStartingRoomIndex())
-                    if (delta == 1 or delta == 13) and (d.Data.Type == 4 or (abp and d.Data.Type == 1)) then
-                        sources[idx] = {signature=sig(d),kind=d.Data.Type}
+                    local idx, kind = d.SafeGridIndex, d.Data.Type
+                    local delta = math.abs(idx-start)
+                    local near = delta==13 or (delta==1 and idx//13==start//13)
+                    if kind==4 then
+                        total = total+1
+                        treasures[idx] = sig(d)
                     end
-                    if d.Data.Type == t then
-                        if delta == 1 or delta == 13 then adjacent = true end
+                    if near and (kind==4 or (abp and kind==1)) then
+                        local door = doors[idx]
+                        if door and door.TargetRoomType==kind and not door:IsLocked() and not door:IsBusted() then
+                            sources[idx] = {signature=sig(d),kind=kind}
+                        end
+                    end
+                    if kind==t then
+                        if near then adjacent=true end
                         targets[idx] = sig(d)
                     end
                 end)
-                if next(sources) and next(targets) and (not adjacent or t == 1) then
+                if diagnostics then
+                    for idx in pairs(treasures) do
+                        local delta = math.abs(idx-start)
+                        if delta==13 or (delta==1 and idx//13==start//13) then
+                            for target in pairs(targets) do
+                                local door = doors[idx]
+                                diagnostics.inspect(l,l:GetRoomByIdx(idx),l:GetRoomByIdx(target),
+                                    door and door.TargetRoomType==4 and door,total,adjacent)
+                            end
+                        end
+                    end
+                end
+                if (not TRS_XL_FIXTURE or controlled) and next(sources) and next(targets) and (not adjacent or t == 1) then
                     local moved
                     if t == 1 then moved = api.move(nil) else moved = api.move(nil,choices) end
                     if moved then
@@ -99,6 +150,14 @@ return function(ctx)
                             end
                         end
                         assert(far, "Missing reverse swap")
+                        if diagnostics then diagnostics.report() end
+                        if TRS_XL then
+                            assert(total==2)
+                            for idx,original in pairs(treasures) do
+                                if idx~=here then assert(sig(l:GetRoomByIdx(idx))==original,"Second treasure changed") end
+                            end
+                        end
+                        if TRS_XL and dice then Isaac.GetPlayer(0):AddKeys(-2) end
                         if controlled then ctx.log("CHECK controlled setup from a nearby room") end
                         ctx.log("CHECK swapped after "..samples.." floors "..snapshot())
                         return advance("entrance")

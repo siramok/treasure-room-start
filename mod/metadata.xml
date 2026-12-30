@@ -13,7 +13,7 @@ Treasure Room Start was created using the [url=https://isaacscript.github.io/]Is
 [list]
 [*] Start next to a room of your choice (Treasure Room, Planetarium, Library, Shop, etc.).
 [*] Pick a starting curse, or disable curses on the first floor.
-[*] If you miss the old random starts, turn off all the room types on Repentance+. The odds of starting next to a treasure room go down to 1/5.
+[*] If you miss the old random starts, turn off all the room types on Repentance+. The odds of starting next to a treasure room go down to 1/4.
 [*] Automatic rerolls preserve your win streak. Holding R to restart a run still resets it.
 [*] Now supports French, German, Japanese, Korean, Russian, Simplified Chinese and Spanish in addition to English.
 [/list]
@@ -25,7 +25,7 @@ For example, to start on an XL floor next to either a Shop or a Library, enable 
 
 If you've made a custom challenge, you can enable Treasure Room Start for it by [url=https://github.com/siramok/treasure-room-start#for-custom-challenge-authors]registering your challenge by name in Lua[/url].
   </description>
-  <version>2.0.1</version>
+  <version>2.0.2</version>
   <visibility>Public</visibility>
   <tag id="Lua" />
   <tag id="Challenges" />

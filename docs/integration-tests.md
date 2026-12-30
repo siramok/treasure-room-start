@@ -38,7 +38,7 @@ pnpm test:integration --edition abp --suite abp-fixtures --slot 3
 pnpm test:integration --edition abp --suite relocation --slot 3 --room curse library --controlled
 ```
 
-The `smoke` suite checks that a save without **Show Search Progress** starts with it off. It enables the option through MCM, verifies it after relaunch, cancels a visible search, then checks that Restore Defaults turns the option off again. The `languages` suite checks both modes. Tests that need a visible cancellation hint opt in explicitly.
+The `smoke` suite starts with **Show Search Progress** enabled in an old save and checks that **Show Search Text** starts off while other settings carry over. It enables the option through MCM, verifies it after relaunch, cancels a visible search, then checks that Restore Defaults turns the option off again. The `languages` suite checks both modes. Tests that need a visible cancellation hint opt in explicitly.
 
 The `edition` suite uses the unmodified build. It changes settings through MCM, starts another run, checks for an uncursed Shop, then verifies the settings and floor through both Continues. If Steam moved MCM, supply its directory with `--mcm`. For Afterbirth+ the runner also backs up and temporarily sets aside the separate Documents mod folder. A profile or mod folder that was absent before the test is absent again afterward. The recovery command reads the active edition from the backup record. Do not change DLC or run Isaac until the runner reports successful restoration.
 
@@ -103,7 +103,7 @@ For Dice Rooms, the test spends one key before saving. For both Bedrooms, it det
 
 Run `pnpm test:integration --suite languages --screenshots` to capture all eight languages or add `--language jp` for Japanese alone. Open the printed `screenshots/index.html` path. The gallery embeds the original PNGs and works offline. It contains no logs, save data or external links.
 
-The language tests supply `en`, `es`, `de`, `ru`, `jp`, `kr`, `zh` or `fr` where TRS reads Isaac's language. They measure the space between tabs and check help text wrapping. Screenshot mode adds a cursor selection function to the disposable MCM copy, then renders the actual search animation and five menu pages with sample data. The Curses page deliberately shows saved options grayed out. MCM's own controls stay in its language. The default size is 640 × 360. This does not exercise the native language picker or every possible selection.
+The language tests supply `en`, `es`, `de`, `ru`, `jp`, `kr`, `zh` or `fr` where TRS reads Isaac's language. They measure the space between tabs and check help text wrapping. Screenshot mode adds a cursor selection function to the disposable MCM copy, then renders the static search text and five menu pages with sample data. The Curses page deliberately shows saved options grayed out. MCM's own controls stay in its language. The default size is 640 × 360. This does not exercise the native language picker or every possible selection.
 
 Capture uses the verified private window's client area and physical pixel dimensions. The host never captures the desktop or activates the window. A blank frame, duplicate page, cropped frame or unsupported capture method fails the opt-in check. The runner checks that each MCM page takes focus, including the read-only Result and About pages. Without a focusable heading, MCM dims the entire page. Review the screenshots for missing characters, clipping, line collisions and readable hints before publishing.
 
@@ -127,11 +127,36 @@ These additional tests run separately from the default suite.
 ```sh
 pnpm test:integration --suite coop --size 1920x1080
 pnpm test:integration --suite restart
+pnpm test:integration --suite availability --slot 1
+pnpm test:integration --suite availability --slot 2
+pnpm test:integration --suite relocation --room shop --xl
+pnpm test:integration --suite relocation --room dice --xl --diagnostics
+pnpm test:integration --suite relocation --room secret curse sacrifice --xl
+pnpm test:integration --suite dice-xl
+pnpm test:integration --suite filters --slot 1
+pnpm test:integration --suite filters --slot 2
+pnpm test:integration --suite restart-trs
+pnpm test:integration --suite restart-progress
+pnpm test:integration --suite classic
+pnpm test:integration --suite classic --xl --slot 2
+pnpm test:integration --suite Darkness
+pnpm test:integration --suite Lost
+pnpm test:integration --suite Unknown
+pnpm test:integration --suite Maze
 pnpm test:integration --suite latency --trials 4
 ```
 
 - `coop` uses Isaac's [addplayer command](https://isaacguru.com/commands/isaac_repentance) with an assigned device. A nonexistent device can crash Isaac. It checks a second character joining after a Shop match and during a Bedroom search. The second case substitutes a gamepad device ID at the input read for player two and supplies a shot on input slot 1. It checks floor changes, cancellation, persistence of both players and whether both players regain control. This is shared-screen coverage. It cannot validate physical controller pairing, a split-screen mod or online play.
 - `restart` leaves TRS unloaded and probes native restart queries for each character and for global input. The private window also receives a held R. If Isaac never asks the per-player callback, a failed synthetic restart says nothing about which physical controller may restart.
+- `availability` checks Planetarium availability against Telescope Lens, requests Labyrinth with a room filter, then checks that Blind survives both kinds of Continue. Try it on saves at different stages of progression. The suite accepts an actual XL match or the reported fallback on a normal floor.
+- `dice-xl` checks a real new start with only Dice and Labyrinth selected. It compares the original descriptor with the final door. A natural match, fallback or exhausted search is separate from relocation evidence.
+- `filters` starts with only Planetariums selected, then tests mixed curses, an XL veto by another callback and disabled curses with retained preferences. The test callback runs at early priority and blocks curses on both the original floor and the reseed. On saves that skip first-floor curse generation, expect the XL fallback instead of a veto.
+- `restart-trs` posts a short R press and then a hold to the verified private window with TRS loaded. It checks seed changes and samples the fade out, black screen and fade in. `restart-progress` enables the text through MCM and cancels with a movement key. A quick match can finish before these checks. Inspect the private frames under `screenshots` and the trace before retrying.
+- `classic` checks 80 distinct non-XL Repentance+ starting layouts with all rooms off. It compares the initial placement roll with the final door, reroll count and curse for unrestricted, disabled and Blind-only settings. Three additional starts check that a natural Shop wins even on a move roll. Only the seeded stage guard is bypassed.
+- `classic --xl` requests Labyrinth alone for 100 distinct starts. It compares each final door with the roll from the original layout and verifies that both generated XL treasure positions, variants and spawn seeds survived without a swap.
+- The four named curse suites check the result and floor through both Continues. Compare the three private frames for lighting, minimap or health changes. Check the generated curse before TRS applied the filter. For Maze, look for an actual redirected transition in each phase. Running out of unvisited targets is inconclusive.
+- On Repentance, `--diagnostics` logs the first two examples of each relocation guard and cumulative counts. A pair can fail several guards. The near mask check uses the distant template at the start door and the far check uses the Treasure Room template at the distant position. The controlled two-door check in `mechanics` uses synthetic descriptors and does not count as a live swap.
+- `relocation --xl` requests two-treasure XL layouts during test setup and checks the untouched Treasure Room across both Continues. Use a save where Isaac evaluates curses. The Shop case passed both Continues. Treat `--room dice --xl` as exploratory. It can time out without finding a safe swap, even with two extra keys during layout selection. The test takes the keys back before testing the door. The mod never changes the player's key count.
 - `latency` measures real matches for five room selections with starting curses disabled. In the disposable stage harness only, it allows the seeded test stage and starts each trial on a fresh floor. It leaves the matching rules and cap alone. Inspect the `SAMPLE` records for elapsed milliseconds and whether the cancellation prompt appeared.
 
 ## Interruption and recovery

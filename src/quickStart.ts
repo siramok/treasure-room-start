@@ -112,6 +112,18 @@ export function applyCurse(
   return (actual & ~standardMask) | choice;
 }
 
+// On some saves Isaac skips curse evaluation altogether. A regular curse can still be added after
+// the room matches. Never turn a normal layout into a fake XL.
+export function withoutLabyrinth(
+  mask: number,
+  labyrinth: number,
+  choices: readonly number[],
+  seed: number,
+): number | undefined {
+  const remaining = mask & ~labyrinth;
+  return remaining === 0 ? undefined : selectedCurse(remaining, choices, seed);
+}
+
 // The game reports movement and firing as vectors for both input devices. Ignore small deflections
 // from an idle analog stick.
 export function wantsToStop(

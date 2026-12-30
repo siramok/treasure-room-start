@@ -27,7 +27,7 @@ class Config {
   enableChallenges = true;
   enableModdedCharacters = true;
   extendedSearch = true;
-  showSearchProgress = false;
+  showSearchText = false;
 }
 
 export const saved = {
@@ -118,6 +118,7 @@ interface LegacyOptions {
 export function buildMenu(
   save: () => void,
   legacy?: LegacyOptions,
+  planetariumsAvailable?: () => boolean,
 ): (() => void) | undefined {
   const menu = ModConfigMenu;
   if (menu === undefined || !hasMenuMethods(menu)) {
@@ -130,19 +131,20 @@ export function buildMenu(
   }
 
   // MCM keeps each table by reference. The typings omit its cursor and color fields.
-  const curseSettings: Array<{
+  const dependentSettings: Array<{
+    readonly available: () => boolean;
     NoCursorHere: boolean;
     Color?: readonly number[];
   }> = [];
   let confirmUntil = 0;
   let restoredUntil = 0;
-  function updateCurseSettings() {
-    for (const setting of curseSettings) {
-      setting.NoCursorHere = !config.enableLevelCurses;
-      if (config.enableLevelCurses) {
-        delete setting.Color;
-      } else {
+  function updateSettings() {
+    for (const setting of dependentSettings) {
+      setting.NoCursorHere = !setting.available();
+      if (setting.NoCursorHere) {
         setting.Color = DISABLED_COLOR;
+      } else {
+        delete setting.Color;
       }
     }
   }
@@ -156,18 +158,34 @@ export function buildMenu(
     // Old saves store the positive "allow" preference. Invert it only at the menu boundary.
     const disableCurses = key === "enableLevelCurses";
     const individualCurse = page === "Curses" && !disableCurses;
+    const planetarium = key === "enablePlanetariumRoomType";
+    const available = planetarium
+      ? (planetariumsAvailable ?? (() => true))
+      : () => config.enableLevelCurses;
     const currentSetting = () => (disableCurses ? !config[key] : config[key]);
-    const setting: ModConfigMenuSetting & { NoCursorHere: boolean } = {
+    const setting: ModConfigMenuSetting & {
+      NoCursorHere: boolean;
+      available: () => boolean;
+    } = {
+      available,
       NoCursorHere: false,
       Type: ModConfigMenuOptionType.BOOLEAN,
       CurrentSetting: currentSetting,
-      Display: () =>
-        `${translate(label)}: ${translate(currentSetting() ? "ON" : "OFF")}`,
+      Display: () => {
+        if (planetarium && setting.NoCursorHere) {
+          if (available()) {
+            updateSettings();
+          } else {
+            return `${translate(label)}: ${translate("Locked")}`;
+          }
+        }
+        return `${translate(label)}: ${translate(currentSetting() ? "ON" : "OFF")}`;
+      },
       OnChange: (value: boolean | number | undefined) => {
         if (
           typeof value !== "boolean" ||
           currentSetting() === value ||
-          (individualCurse && !config.enableLevelCurses)
+          ((individualCurse || planetarium) && !available())
         ) {
           return;
         }
@@ -176,14 +194,14 @@ export function buildMenu(
         confirmUntil = 0;
         restoredUntil = 0;
         if (disableCurses) {
-          updateCurseSettings();
+          updateSettings();
         }
         save();
       },
       Info: menuInfo(info),
     };
-    if (individualCurse) {
-      curseSettings.push(setting);
+    if (individualCurse || planetarium) {
+      dependentSettings.push(setting);
     }
     menu.AddSetting(MCM_NAME, translate(page), setting);
   };
@@ -214,12 +232,12 @@ export function buildMenu(
       key,
       label,
       "Any selected curse can match.",
-      "Applied during rerolls when allowed.",
+      "Applied when the game allows it.",
       "Leave all off for natural curses.",
     );
   }
   // IsaacScript reloads persistent choices on the first player initialization of each run.
-  updateCurseSettings();
+  updateSettings();
 
   toggle(
     "Settings",
@@ -238,8 +256,8 @@ export function buildMenu(
   );
   toggle(
     "Settings",
-    "showSearchProgress",
-    "Show Search Progress",
+    "showSearchText",
+    "Show Search Text",
     "Show progress after one second.",
     "Move or shoot to stop when prompted.",
     "Off also disables cancellation.",
@@ -294,7 +312,7 @@ export function buildMenu(
       }
       Object.assign(config, new Config());
       legacy?.language?.OnChange(0);
-      updateCurseSettings();
+      updateSettings();
       save();
       confirmUntil = 0;
       restoredUntil = now + 2000;
@@ -370,7 +388,7 @@ export function buildMenu(
   }
   readOnly(about, translate("Source code"));
   readOnly(about, "github.com/siramok/treasure-room-start");
-  return updateCurseSettings;
+  return updateSettings;
 }
 
 function hasMenuMethods(menu: Partial<ModConfigMenuInterface>): boolean {

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from gallery import SCREENS, frames, write_gallery
 from profile_swap import MARKER, Profile, hashes
-from run import inject, installed_edition, metrics, room_cases, verify_resume
+from run import inject, installed_edition, metrics, room_cases, verify_restart, verify_resume
 
 
 class ProfileTests(unittest.TestCase):
@@ -145,6 +145,18 @@ class ProfileTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_restart_requires_black_interval_and_gradual_reveal(self):
+        # cspell:ignoreRegExp /en-(hold|release|reveal)[a-i]/
+        lines = ["CHECK exit save=false R=true", "CHECK RESTART REVEAL",
+                 "FADE en-holda 255", "FADE en-holdd 130", "FADE en-holdf 25",
+                 "FADE en-releaseb 0", "FADE en-releasec 0", "FADE en-released 0"]
+        lines.extend(f"FADE en-reveal{letter} {i*30}" for i, letter in enumerate("abcdefghi"))
+        verify_restart(lines, False)
+        verify_restart(lines + ["FADE en-releaseg 245", "CANCEL RESTART"], True)
+        for bad in ("FADE en-holda 0", "FADE en-releasec 200", "FADE en-reveala 255"):
+            with self.assertRaises(RuntimeError):
+                verify_restart(lines + [bad], False)
+
     def test_gallery_rejects_duplicate_and_cropped_frames(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

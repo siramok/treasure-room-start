@@ -8,7 +8,7 @@ local function Color() return {} end
 local Sprite = setmetatable({}, {__class={}, __call=function()
     return {Load=function(_,path) assert(path=="gfx/ui/loading.anm2") end,
         IsLoaded=function() return true end, GetDefaultAnimation=function() return "Loading" end,
-        IsFinished=function() return false end, Play=function() end, Update=function() end,
+        SetFrame=function(_,name,frame) assert(name=="Loading" and frame==0) end,
         Render=function() opts.covered=true end}
 end})
 local Options = nil
@@ -76,6 +76,10 @@ local room = {
 }
 local function Game()
     return {
+        Fadein=function(_,speed)
+            assert(speed>0 and speed<1 and not opts.faded)
+            opts.faded=true
+        end,
         Difficulty=opts.diff or 0, IsGreedMode=function() return opts.greed or false end,
         GetVictoryLap=function() return opts.lap or 0 end,
         GetSeeds=function() return {
@@ -152,7 +156,7 @@ local function tests()
         assert(result("Matched",0).room=="Treasure")
         assert(#menu.Rooms==9 and not setting("Rooms","Planetariums"))
         assert(setting("Rooms","Treasure Rooms").CurrentSetting())
-        assert(not setting("Settings","Show Search Progress").CurrentSetting())
+        assert(not setting("Settings","Show Search Text").CurrentSetting())
     end)
     check("continue",function()
         local prior=storage
@@ -225,9 +229,27 @@ local function tests()
         assert(not opts.drawn and not opts.readInput)
         result("Matched",26)
     end)
+    check("restart and old progress preference",function()
+        call(17,false)
+        start({ms=50,after=5},{extendedSearch=true,showSearchProgress=true})
+        assert(not setting("Settings","Show Search Text").CurrentSetting())
+        call(2)
+        assert(opts.covered and not opts.faded)
+        call(1); call(1); call(2)
+        result("Matched",5)
+        assert(opts.faded)
+        call(17,false)
+        start({after=0})
+        call(2)
+        assert(not opts.covered and not opts.faded)
+        call(17,true)
+        start({ms=50,after=4},{extendedSearch=true})
+        call(2); call(1)
+        assert(opts.covered and opts.faded)
+    end)
     check("cancellation",function()
         for device=0,1 do
-            start({controller=device,ms=50,held=true},{showSearchProgress=true})
+            start({controller=device,ms=50,held=true},{showSearchText=true})
             assert(opts.count==3 and player.ControlsCooldown==2)
             for i=1,16 do call(1); call(2) end
             assert(not opts.drawn and opts.count==19)
@@ -362,7 +384,7 @@ local function tests()
             end
         end
     end)
-    assert(n==20)
+    assert(n==21)
     report("[TRS-IT] DOOR Afterbirth+ simulated checks="..n)
 end
 

@@ -66,14 +66,28 @@ static partial class IsaacTestHost {
         case 'B':key=27;scan=1;break;
         case 'U':key=38;scan=0x148;break;
         case 'D':key=40;scan=0x150;break;
-        case 'R':key=82;scan=19;break;
+        case 'r':case 'R':case 'H':key=82;scan=19;break;
         default:return false;
       }
       var h=Verify(desk,expected,p,path);
       if(h==IntPtr.Zero || !PostMessage(h,0x100,(IntPtr)key,(IntPtr)(1|(scan<<16))))return false;
-      Thread.Sleep(k == 'R' ? 2600 : 145);
+      if (k == 'H') {
+        var timer = Stopwatch.StartNew();
+        int[] times = { 50, 150, 325, 650, 900, 1100, 1250, 1400 };
+        for (int i = 0; i < times.Length; i++) {
+          Thread.Sleep(Math.Max(0, times[i] - (int)timer.ElapsedMilliseconds));
+          Capture("en-hold" + (char)('a' + i), true);
+        }
+      } else Thread.Sleep(k == 'R' ? 2600 : 145);
       if(h!=Verify(desk,expected,p,path) || !PostMessage(h,0x101,(IntPtr)key,(IntPtr)unchecked((int)(0xC0000001u|(uint)(scan<<16)))))return false;
-      Thread.Sleep(315);
+      if (k == 'H') {
+        var timer = Stopwatch.StartNew();
+        int[] times = { 100, 300, 600, 1000, 1500, 2000, 3000 };
+        for (int i = 0; i < times.Length; i++) {
+          Thread.Sleep(Math.Max(0, times[i] - (int)timer.ElapsedMilliseconds));
+          Capture("en-release" + (char)('a' + i), true);
+        }
+      } else Thread.Sleep(315);
     }
     return true;
   }
@@ -170,6 +184,15 @@ static partial class IsaacTestHost {
         if (message.StartsWith("FAIL ")) throw new Exception(message);
         if (message == "PASS") return;
         if (message == "CANCEL") Send("U..U");
+        if (mode == "fresh" && message == "CANCEL RESTART") Send("U");
+        if (mode == "fresh" && message == "TAP RESTART") Send("r");
+        if (mode == "fresh" && message == "CHECK RESTART HOLD") Send("H");
+        if (mode == "fresh" && message == "CHECK RESTART REVEAL") {
+          for (int frame = 0; frame < 9; frame++) {
+            Capture("en-reveal" + (char)('a' + frame), true);
+            Thread.Sleep(105);
+          }
+        }
         if (mode == "fresh" && message == "HOLD RESTART") Send("R");
         if (message == "SAVE" || message == "RETRY" || message == "CONTINUE") {
           if (next != null) throw new Exception("Overlapping exit requests");

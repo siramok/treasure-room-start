@@ -4,6 +4,7 @@ import { challengeFilters } from "../src/challenges.ts";
 import {
   neighbor,
   preferredDestination,
+  rollNearbyTreasure,
   shouldMoveTreasure,
 } from "../src/classicStart.ts";
 import {
@@ -20,6 +21,7 @@ import {
   randomizeTreasure,
   selectedCurse,
   wantsToStop,
+  withoutLabyrinth,
 } from "../src/quickStart.ts";
 import {
   describeAlternatives,
@@ -146,19 +148,34 @@ test("only treasure by itself skips automatic placement", () => {
   assert.ok(!randomizeTreasure(new Set([treasure]), treasure));
 });
 
-test("treasure stays near spawn on one in five placement rolls", () => {
+test("treasure stays near spawn on one in four placement rolls", () => {
   for (const lowBits of [0, 1, 2, 3, 4, 255]) {
     const choices = Array.from({ length: 1000 }, (_, index) =>
       shouldMoveTreasure(index * 256 + lowBits, false),
     );
-    assert.equal(choices.filter(Boolean).length, 800);
+    assert.equal(choices.filter(Boolean).length, 750);
   }
+});
+
+test("treasure proximity is decided once, independently of the final layout", () => {
+  const keep = rollNearbyTreasure(1024);
+  const distant = rollNearbyTreasure(256);
+  assert.equal(keep, true);
+  assert.equal(distant, false);
+  assert.ok(!shouldMoveTreasure(256, false, keep));
+  assert.ok(shouldMoveTreasure(1024, false, distant));
+  assert.ok(!shouldMoveTreasure(1024, true, distant));
+  assert.ok(!shouldMoveTreasure(256, true, keep));
+  const goals = Array.from({ length: 1000 }, (_, i) =>
+    rollNearbyTreasure(i * 256),
+  );
+  assert.equal(goals.filter(Boolean).length, 250);
 });
 
 test("XL always keeps its natural layout", () => {
   assert.ok(!shouldMoveTreasure(256, true));
   assert.ok(shouldMoveTreasure(256, false));
-  assert.ok(!shouldMoveTreasure(1280, false));
+  assert.ok(!shouldMoveTreasure(1024, false));
 });
 
 test("a natural match survives an unavailable treasure swap", () => {
@@ -356,6 +373,34 @@ test("only an explicit curse preference can override a reroll", () => {
   assert.equal(selectedCurse(blind | labyrinth, choices, 5), labyrinth);
   assert.equal(selectedCurse(blind, choices, 5), blind);
   assert.equal(selectedCurse(blind, [], 5), undefined);
+});
+
+test("one seed picks the same allowed curse throughout the search", () => {
+  const choices = [blind, labyrinth, 1];
+  const selected = curseFilter(true, choices);
+  const counts = new Map<number, number>();
+  for (let seed = 1; seed <= 300; seed++) {
+    const choice = selectedCurse(selected, choices, seed);
+    assert.ok(choice !== undefined);
+    assert.equal(choice, selectedCurse(selected, choices, seed));
+    counts.set(choice, (counts.get(choice) ?? 0) + 1);
+  }
+  for (const choice of choices) {
+    assert.equal(counts.get(choice), 100);
+  }
+});
+
+test("a skipped curse callback drops only the unavailable XL choice", () => {
+  const choices = [blind, labyrinth, 1];
+  assert.equal(withoutLabyrinth(labyrinth, labyrinth, choices, 1), undefined);
+  assert.equal(
+    withoutLabyrinth(labyrinth | blind, labyrinth, choices, 1),
+    blind,
+  );
+  assert.equal(
+    withoutLabyrinth(labyrinth | blind | 1, labyrinth, choices, 1),
+    1,
+  );
 });
 
 test("direct curse selection preserves unrelated bits and stops on a conflict", () => {

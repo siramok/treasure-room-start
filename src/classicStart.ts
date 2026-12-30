@@ -1,6 +1,15 @@
-// XL floors keep their natural layout. Use the placement seed without advancing any RNG streams.
-export function shouldMoveTreasure(placement: number, xl: boolean): boolean {
-  return !xl && Math.floor(placement / 256) % 5 !== 0;
+// Pick a target once for the whole run, before any room or curse retries.
+export function rollNearbyTreasure(placement: number): boolean {
+  return Math.floor(placement / 256) % 4 === 0;
+}
+
+// On XL, find a natural layout instead of moving either of the two treasures.
+export function shouldMoveTreasure(
+  placement: number,
+  xl: boolean,
+  wantNearby = rollNearbyTreasure(placement),
+): boolean {
+  return !xl && !wantNearby;
 }
 
 // Try rarer choices first on this floor. A failed door check must not rule out a common room.

@@ -22,6 +22,9 @@ ROOT = HERE.parents[1]
 MOD = "trs_integration"
 MCM = "mod config menu_3701683951"
 GAME = "The Binding of Isaac Rebirth"
+EFFECTS = ("Darkness", "Lost", "Unknown", "Maze")
+RESTARTS = ("restart-trs", "restart-progress")
+PROBES = ("dice-xl", *RESTARTS, "filters", *EFFECTS)
 CASES = ("smoke", "curse", "sacrifice", "mechanics", "benchmark", "languages")
 LANGUAGES = tuple(LOCALES)
 ROOMS = {"dice": 21, "clean": 18, "dirty": 19, "miniboss": 6, "secret": 7,
@@ -30,7 +33,9 @@ ABP_ROOMS = {"shop": 2, "treasure": 4, "curse": 10, "sacrifice": 13, "library": 
              "dice": 21, "clean": 18, "dirty": 19, "miniboss": 6, "secret": 7}
 
 
-def room_cases(edition):
+def room_cases(edition, xl=False):
+    if xl:
+        return {**ROOMS, 'curse': 10, 'sacrifice': 13}
     return ABP_ROOMS if edition == "abp" else ROOMS
 
 
@@ -207,7 +212,7 @@ end
         start = "function StartNewRun.prototype.postGameStarted(self, continued)"
         change(start, start + "\n    TRS_TEST_RUN = self")
         # Both editions check seeded runs. Scope overrides to the Repentance feature.
-        if case in ("benchmark", "baseline", "latency", "entrances"):
+        if case in ("benchmark", "baseline", "latency", "classic", "entrances"):
             before, marker, body = source.partition(start)
             custom = "= game:GetSeeds():IsCustomRun()"
             flag = "TRS_BENCH" if case in ("benchmark", "baseline") else "TRS_SAMPLE"
@@ -216,6 +221,11 @@ end
     if case == "mechanics":
         hook = "function ____exports.relocateTreasure(self, level, door, rooms, requested, legacy)"
         change(hook, "TRS_TEST_PRIORITY = SWAPPABLE\n" + hook)
+        hook = "function ____exports.moveTreasure(self, requested)"
+        change(hook, hook + """
+    local game = TRS_LAYOUT or game
+    local getDoors = TRS_LAYOUT and TRS_LAYOUT.doors or getDoors
+    local getRoomsInsideGrid = TRS_LAYOUT and TRS_LAYOUT.rooms or getRoomsInsideGrid""")
     elif case == "languages":
         # The engine exposes a read-only option. Substitute only the value at
         # the language boundary in this test copy, never in a production build.
@@ -250,11 +260,19 @@ def session(profile, mod, case, scenario, mode):
     path = profile.live / "log.txt"
     require(not path.exists(), f"Unexpected log before {name}")
     setup = f'TRS_CASE="{case}"\nTRS_PHASE="{scenario}"\nTRS_EDITION="{profile.edition}"\n'
+    if case in PROBES:
+        setup += "TRS_PROBE=true\n"
     if (run / "trace-menu").exists():
         setup += "TRS_TRACE=true\n"
     if (run / "controlled").exists():
         setup += "TRS_CONTROLLED=true\n"
-    rooms = room_cases(profile.edition)
+    if (run / "xl-fixture").exists():
+        setup += "TRS_XL_FIXTURE=true\n"
+    if (run / "diagnostics").exists():
+        setup += "TRS_DIAGNOSTICS=true\n"
+    if (run / "xl").exists():
+        setup += "TRS_XL=true\n"
+    rooms = room_cases(profile.edition, (profile.run / "xl").exists())
     if case in rooms:
         setup += f"TRS_ROOM={rooms[case]}\n"
         if scenario == "relaunch":
@@ -288,6 +306,28 @@ def session(profile, mod, case, scenario, mode):
     require(result == 0 and output and output[-1] in ("SAVED", "PASS"),
             f"{name} failed. See {log}\n" + "\n".join(output[-4:]))
     return output
+
+
+def verify_restart(lines, progress):
+    # cspell:ignoreRegExp /en-(hold|release|reveal)[a-i]/
+    # Sampled peak channel values from the verified client area. A quick
+    # match cannot establish coverage of the extended search.
+    peaks = {name: int(value) for line in lines if line.startswith("FADE ")
+             for _, name, value in [line.split()]}
+    require("CHECK exit save=false R=true" in lines and "CHECK RESTART REVEAL" in lines,
+            "No extended R restart observed")
+    require(peaks["en-holda"] > peaks["en-holdd"] > peaks["en-holdf"],
+            "Missing gradual fade out")
+    require(peaks["en-releaseb"] == peaks["en-releasec"] == 0,
+            "Expected black during restart search. Check for a quick match.")
+    if progress:
+        require(peaks["en-releaseg"] > 0 and "CANCEL RESTART" in lines,
+                "Missing visible cancellation prompt")
+    else:
+        require(peaks["en-released"] == 0, "Unexpected loading animation or HUD")
+    reveal = [value for name, value in peaks.items() if name.startswith("en-reveal")]
+    require(len(reveal) == 9 and reveal[0] < reveal[2] <= reveal[-1],
+            "Missing gradual fade into the new room")
 
 
 def verify_resume(logs):
@@ -331,7 +371,7 @@ def run_case(profile, mod, case, bundle, args, language=0):
     room = {"smoke": "Shop", "curse": "Curse", "sacrifice": "Sacrifice",
             "showcase": "Planetarium", "coop": "Shop" if language == "after" else "Bedroom"
             }.get(case, "Treasure")
-    rooms = room_cases(profile.edition)
+    rooms = room_cases(profile.edition, (profile.run / "xl").exists())
     if profile.edition == "abp" and (case in rooms or case in ("entrances", "abp-fixtures")):
         write_json(mod / "save1.dat", {"trsLegacy": {"config": {
             "enableTreasureRoomType": False, "enableLevelCurses": True}}})
@@ -339,14 +379,31 @@ def run_case(profile, mod, case, bundle, args, language=0):
         write_json(mod / "save1.dat", {"trsLegacy": {"config": {
             "enableTreasureRoomType": False, "enableBedroomRoomType": True,
             "enableLevelCurses": True, "enableLevelCurseDarkness": True,
-            "extendedSearch": True, "showSearchProgress": True}}})
+            "extendedSearch": True, "showSearchText": True}}})
     else:
         preferences = legacy_config(room)
+        config = preferences["modConfigMenu"]["persistent"]["config"]
+        if case == "smoke":
+            # Upgrade from a 2.0.1 save with progress explicitly enabled.
+            config["showSearchProgress"] = True
+        if case == "dice-xl":
+            config.update(enableTreasureRoomType=False, enableDiceRoomType=True,
+                          enableLevelCurses=True, enableLevelCurseLabyrinth=True)
+        if case in EFFECTS:
+            config.update(enableLevelCurses=True)
+            config["enableLevelCurse" + case] = True
+        if case == "filters":
+            config.update(enableTreasureRoomType=False, enablePlanetariumRoomType=True,
+                          enableLevelCurses=True)
+        if case == "availability":
+            config.update(
+                enableTreasureRoomType=False, enableShopRoomType=True, enableLevelCurses=True,
+                enableLevelCurseLabyrinth=True, enablePlanetariumRoomType=True)
         if case in ("showcase", "coop"):
-            preferences["modConfigMenu"]["persistent"]["config"]["showSearchProgress"] = True
+            preferences["modConfigMenu"]["persistent"]["config"]["showSearchText"] = True
         write_json(slot / "save1.dat", preferences)
     dest = mod / "candidate.lua"
-    stage_test = case in rooms or case in ("benchmark", "baseline", "mechanics", "languages", "latency", "entrances", "abp-fixtures")
+    stage_test = case in rooms or case in ("benchmark", "baseline", "mechanics", "languages", "latency", "classic", "entrances", "abp-fixtures")
     if case == "coop" and language == "during":
         # Only the device ID is synthetic. Isaac creates both player entities.
         source = bundle.read_text(encoding="utf8")
@@ -392,7 +449,7 @@ def run_case(profile, mod, case, bundle, args, language=0):
         (mod / "legacy_check.lua").write_text(legacy + "\n" + bundle.read_text(encoding="utf8"),
                                              encoding="utf8", newline="\n")
         checks = [s for s in play("compare", "stage") if s.startswith("DOOR ")]
-        require("DOOR Afterbirth+ simulated checks=20" in checks, "Legacy branch not exercised")
+        require("DOOR Afterbirth+ simulated checks=21" in checks, "Legacy branch not exercised")
         return checks
     if case in rooms:
         first = play("start", "fresh")
@@ -401,12 +458,26 @@ def run_case(profile, mod, case, bundle, args, language=0):
         verify_resume([first, second])
         require(second[-1] == "PASS", "Room visit incomplete")
         return [s for s in first + second if s.startswith(("CHECK ", "SNAP "))]
-    if case == "latency":
+    if case in ("latency", "classic"):
         lines = play("sample", "stage")
         return [s for s in lines if s.startswith("SAMPLE ")]
     if case == "restart":
         lines = play("test", "fresh")
         return [s for s in lines if s.startswith("RESTART ")]
+    if case in PROBES and case not in EFFECTS:
+        lines = play("start", "fresh")
+        require(lines[-1] == "PASS", "Incomplete start probe")
+        if case in RESTARTS:
+            verify_restart(lines, case == "restart-progress")
+        return [s for s in lines if s.startswith("CHECK ")]
+    if case == "availability" or case in EFFECTS:
+        first = play("start", "fresh")
+        require(first[-1] == "SAVED", "No saved run to continue")
+        resumed = play("relaunch", "resume")
+        checks = [s for s in first + resumed if s.startswith("STATE ")]
+        require(len(checks) == 3 and len(set(checks)) == 1 and resumed[-1] == "PASS",
+                "Starting curse, seed or floor changed on Continue")
+        return [s for s in first + resumed if s.startswith(("CHECK ", "STATE "))]
     if case in ("coop", "showcase"):
         phase = language if case == "coop" else "start"
         lines = play(phase, "fresh")
@@ -446,12 +517,17 @@ def run_case(profile, mod, case, bundle, args, language=0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edition", choices=PROFILES, default="plus")
-    parser.add_argument("--suite", choices=("all", *CASES, "coop", "showcase", "restart", "latency", "entrances", "relocation", "edition", "abp-search", "abp-fixtures"),
+    parser.add_argument("--suite", choices=("all", *CASES, *PROBES, "coop", "showcase", "restart", "availability", "latency", "classic", "entrances", "relocation", "edition", "abp-search", "abp-fixtures"),
                         default="all")
     parser.add_argument("--room", choices=(*ROOMS, "curse", "sacrifice"), nargs="+",
                         help="Select relocation cases in the order to test")
     parser.add_argument("--controlled", action="store_true",
                         help="Set up a distant target from a natural nearby match on Afterbirth+")
+    parser.add_argument("--xl-fixture", action="store_true",
+                        help="Exchange an open Shop and a distant treasure before the XL Dice test")
+    parser.add_argument("--diagnostics", action="store_true", help="Trace relocation guards on Repentance")
+    parser.add_argument("--xl", action="store_true",
+                        help="Test real two-treasure XL layouts during relocation")
     parser.add_argument("--language", choices=LANGUAGES, help="Limit the language checks")
     parser.add_argument("--screenshots", action="store_true", help="Capture the language tests")
     parser.add_argument("--size", default="640x360", help="Window size, e.g. 2560x1080")
@@ -466,6 +542,8 @@ def main():
     mode.add_argument("--check", action="store_true", help="Validate prerequisites only")
     mode.add_argument("--recover", action="store_true", help="Restore an interrupted profile")
     args = parser.parse_args()
+    require(not args.xl_fixture or (args.xl and args.room == ["dice"]),
+            "Use --xl-fixture only with --xl --room dice")
     require(not args.controlled or (args.edition == "abp" and args.suite == "relocation" and args.room
             and not set(args.room).intersection({"treasure", "shop", "secret"})),
             "Use --controlled only for specific rare Afterbirth+ relocation targets")
@@ -476,6 +554,14 @@ def main():
                 "Afterbirth+ supports relocation only for " + ", ".join(ABP_ROOMS))
     require(not args.room or (args.suite == "relocation" and len(set(args.room)) == len(args.room)),
             "Specify each --room once with --suite relocation")
+    require(not args.diagnostics or (args.suite == "relocation" and args.edition != "abp"),
+            "Diagnostics require Repentance relocation")
+    require(not args.xl or args.suite == "classic" or (args.suite == "relocation" and args.edition != "abp" and args.room
+                           and set(args.room) <= set(room_cases(args.edition, True)) - {"treasure"}),
+            "Select specific special rooms for XL relocation on Repentance or Repentance+")
+    require(args.suite != "classic" or args.edition == "plus", "Classic placement needs Repentance+")
+    require(args.suite not in (*PROBES, "availability") or args.edition != "abp",
+            "The availability suite checks Repentance features")
     require(re.fullmatch("[0-9]{3,4}x[0-9]{3,4}", args.size), "Expected WIDTHxHEIGHT")
     args.size = tuple(map(int, args.size.split("x")))
     require(640 <= args.size[0] <= 4096 and 360 <= args.size[1] <= 2160, "Unsupported window size")
@@ -532,12 +618,18 @@ def main():
             (run / "trace-menu").touch()
         if args.controlled:
             (run / "controlled").touch()
+        if args.xl_fixture:
+            (run / "xl-fixture").touch()
+        if args.diagnostics:
+            (run / "diagnostics").touch()
+        if args.xl:
+            (run / "xl").touch()
         require(installed_edition(game) == profile.edition
                 and digest(game / "isaac-ng.exe") == digest(run / "game/isaac-ng.exe"),
                 "Game changed while preparing the test")
         if args.screenshots or args.suite == "showcase":
             enable_screenshots(run, mod)
-        if args.suite == "coop":
+        if args.suite in ("coop", *RESTARTS, *EFFECTS):
             (run / "screenshots").mkdir()
         cases = list(CASES) if args.suite == "all" else [args.suite]
         if args.suite == "relocation":

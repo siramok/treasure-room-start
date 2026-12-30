@@ -68,7 +68,7 @@ if TRS_PHASE == "timing" then return require("timing")(context) end
 if TRS_CASE == "mechanics" then return require("mechanics")(context) end
 if TRS_CASE == "languages" then return require("languages")(context) end
 if TRS_CASE == "restart" then return require("restart")(context) end
-if TRS_CASE == "latency" then return require("latency")(context) end
+if TRS_CASE == "latency" or TRS_CASE == "classic" then return require(TRS_CASE)(context) end
 if TRS_CASE == "entrances" then
     return require(edition == "abp" and "abp-entrances" or "entrances")(context)
 end
@@ -104,11 +104,12 @@ local function toggle(key, value)
     assert(enabled(key) == value, "MCM toggle failed: " .. key)
 end
 
-local seed, levels, original = 0, 0, {}
+local seed, levels, original, generatedCurses = 0, 0, {}, 0
 local active, continued, pending = false, false, false
 local starts, ticks = 0, 0
 test:AddCallback(ModCallbacks.MC_POST_NEW_LEVEL, guard(function()
     levels, ticks, original = levels + 1, 0, {}
+    generatedCurses = game:GetLevel():GetCurses()
     each(function(d) original[d.SafeGridIndex] = d.Data.Type end)
 end))
 test:AddCallback(ModCallbacks.MC_POST_GAME_STARTED, guard(function(_, resume)
@@ -177,20 +178,20 @@ local function smoke()
     local rows = result()
     log("MCM levels=" .. levels .. " " .. rows)
     if TRS_PHASE == "start" then
-        assert(not enabled("Show Search Progress"), "Old saves should default to quiet searches")
+        assert(not enabled("Show Search Text"), "Old saves should default to quiet searches")
         assert(not continued and enabled("Enable TRS") and enabled("Shops")
             and enabled("Disable Starting Curses"), "Older preferences did not migrate")
         assert(results[1]() == "Matched" and results[2]() == "Room: Shop", "Wrong room")
         assert(results[3]() == "Curse: None", "Wrong curse")
         assert(results[5]() == "Rerolls: " .. (levels-1), "Unexpected level count")
         log("RESULT " .. rows)
-        toggle("Show Search Progress", true)
+        toggle("Show Search Text", true)
         toggle("Enable TRS", false)
         assert(enabled("Shops") and enabled("Disable Starting Curses") and rows == result())
         leave("SAVE")
     elseif starts == 1 then
         assert(continued and levels == 0 and not enabled("Enable TRS"))
-        assert(enabled("Show Search Progress"), "Lost progress preference across relaunch")
+        assert(enabled("Show Search Text"), "Lost progress preference across relaunch")
         prior = rows
         log("RESULT " .. rows)
         leave("RETRY")
@@ -219,7 +220,7 @@ local function smoke()
         assert(not enabled("Enable TRS") and enabled("Bedrooms"))
         reset.OnSelect()
         assert(enabled("Enable TRS") and enabled("Treasure Rooms") and not enabled("Bedrooms"))
-        assert(not enabled("Show Search Progress"), "Restore Defaults left progress enabled")
+        assert(not enabled("Show Search Text"), "Restore Defaults left progress enabled")
         assert(result() == prior)
         finish()
     end
@@ -274,11 +275,13 @@ local function relocation()
 end
 
 context.leave = leave
-if TRS_CASE == "coop" or TRS_CASE == "showcase" then
+if TRS_PROBE or TRS_CASE == "coop" or TRS_CASE == "showcase" or TRS_CASE == "availability" then
     context.result, context.results = result, results
     context.options, context.toggle = options, toggle
     context.started = function() return active, continued, levels, starts end
-    local run = require(TRS_CASE)
+    context.original = function(index) return original[index] end
+    context.generatedCurses = function() return generatedCurses end
+    local run = require(TRS_PROBE and "probes" or TRS_CASE)
     require("candidate")
     menu.AddSetting = add
     return run(context)

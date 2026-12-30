@@ -26,19 +26,23 @@ By default, only Treasure Rooms are enabled and Isaac picks the curses as usual.
 
 For example, to start on an XL floor next to either a Shop or a Library, enable just those two room types and select **Curse of the Labyrinth**.
 
-| Start you want         | What to select                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| Planetarium nearby     | Unlock Planetariums, then make **Planetariums** your only room choice.                            |
-| Shop nearby, no curse  | Select only **Shops** and turn on **Disable Starting Curses**.                                    |
-| XL floor               | Select only **Curse of the Labyrinth** and leave **Disable Starting Curses** off.                 |
-| No room preference     | Turn off all room choices. Your curse settings still apply, and treasure can still appear nearby. |
-| Isaac's standard start | Turn off **Enable TRS**. TRS keeps your preferences.                                              |
+| Start you want         | What to select                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| Planetarium nearby     | Unlock Planetariums, then make **Planetariums** your only room choice.            |
+| Shop nearby, no curse  | Select only **Shops** and turn on **Disable Starting Curses**.                    |
+| XL floor               | Select only **Curse of the Labyrinth** and leave **Disable Starting Curses** off. |
+| No room preference     | Turn off all room choices. Your curse settings still apply.                       |
+| Isaac's standard start | Turn off **Enable TRS**. TRS keeps your preferences.                              |
+
+With all room choices off on Repentance+, each run has a one-in-four chance to request treasure nearby. TRS keeps that decision and the starting curse while looking for a safe layout. On XL it looks for a natural layout without moving either Treasure Room. If you select another room and it already appears nearby, TRS keeps that match even if treasure can't move.
 
 | Planetarium selected in Rooms                                                                                         | Search for a curse-free Planetarium start                                                                                            |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | [![Rooms menu with Planetariums on and other room types off](docs/screenshots/rooms.png)](docs/screenshots/rooms.png) | [![Search screen showing the room and curse preferences and reroll count](docs/screenshots/search.png)](docs/screenshots/search.png) |
 
-By default, rerolls stay behind Isaac's loading animation. Turn on **Settings → Show Search Progress** to see the reroll count and cancellation prompt shown above. Once the prompt appears, move or shoot to keep the current floor. You can always check **Result** afterward.
+Hold **R** to restart as usual. If the search needs more time, the screen stays black until the new room fades in. TRS adds no loading animation.
+
+Turn on **Settings → Show Search Text** to see the reroll count and cancellation prompt. This starts off even if you used **Show Search Progress** in 2.0.1. Once the prompt appears, move or shoot to keep the current floor. You can always check **Result** afterward.
 
 [Settings guide](docs/settings.md) · [Troubleshooting](docs/settings.md#troubleshooting) · [Changelog](CHANGELOG.md)
 

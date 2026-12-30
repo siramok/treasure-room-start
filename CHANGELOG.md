@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.0.2
+
+### Restarts and search text
+
+- Holding R keeps Isaac's usual fade. If the search needs more time, the screen stays black until the new room fades in. TRS no longer plays a loading animation.
+- **Show Search Text** replaces **Show Search Progress** under **TR Start → Settings**. It starts off for everyone, including players who used the old setting. Turn it on to see the reroll count, search choices and cancellation prompt.
+- Once the prompt appears, move or shoot to keep the current floor. With the text off, movement and shooting won't cancel a search. You can still check **Result** afterward.
+
+### Starting rooms
+
+- With every room choice off on Repentance+, each run has a **1/4 chance** of targeting a Treasure Room next door. This also applies when you select only curses. TRS keeps the same roll and qualifying curse through layout retries. On XL, it looks for a natural match and leaves both Treasure Rooms in place.
+- With Treasure Rooms off and another room selected, TRS tries to move treasure away on three out of four placement rolls. If your selected room is already next door, you keep it even when there's no safe swap.
+- On Repentance and Repentance+, an XL start can now trade a nearby Treasure Room for a compatible room you requested. TRS checks both treasure entrances if needed and leaves the other Treasure Room alone.
+- In Normal and Hard mode on Repentance and Repentance+, locked Planetariums are grayed out in Mod Config Menu. TRS skips them during searches and remembers your preference for when you unlock them.
+
+### Starting curses
+
+- On regular Repentance and Repentance+ runs, TRS can apply a selected non-XL curse to an uncursed floor once the room matches. If several curses are enabled and TRS needs to pick one, it uses the run seed and keeps that choice across retries.
+- TRS requests Curse of the Labyrinth during floor generation. If Isaac skips curse generation, TRS tries another selected curse. If Labyrinth was your only choice, TRS keeps looking for your room on a normal floor and shows **XL unavailable** in **Result**. Your saved choices stay intact.
+- If TRS sees another mod block the XL request during curse generation, **Result** shows **Curse blocked** and the search stops.
+
 ## 2.0.1
 
 - Rerolls now happen behind Isaac's loading screen by default. Moving or shooting won't interrupt the search.

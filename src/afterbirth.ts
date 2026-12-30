@@ -48,7 +48,7 @@ class Search {
   readonly direct: number | undefined;
   readonly challenge: Challenge;
   readonly extended: boolean;
-  readonly showProgress = config.showSearchProgress;
+  readonly showProgress = config.showSearchText;
 
   attempts = 0;
   placement = Game().GetLevel().GetDungeonPlacementSeed();
@@ -339,6 +339,9 @@ export function initAfterbirth(): void {
       }
       s.attempts++;
       if (complete(s, generated)) {
+        if (s.ready) {
+          loading.finish();
+        }
         return;
       }
       const now = Isaac.GetTime();
@@ -388,6 +391,7 @@ export function initAfterbirth(): void {
         const pressed = playerInput();
         if (pressed && s.armed) {
           finish(s, "Stopped by player");
+          loading.finish();
           return;
         }
         s.armed = !pressed;
@@ -404,7 +408,7 @@ export function initAfterbirth(): void {
       const room = Game().GetRoom();
       const center = room.WorldToScreenPosition(room.GetCenterPos());
       const now = Isaac.GetTime();
-      loading.render(Math.round(center.X * 2), Math.round(center.Y * 2), now);
+      loading.render(Math.round(center.X * 2), Math.round(center.Y * 2));
       if (!s.showProgress || !s.ready || now - s.start < 1000) {
         return;
       }

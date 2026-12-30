@@ -38,7 +38,7 @@ static partial class IsaacTestHost {
     return false;
   }
 
-  static void Capture(string name) {
+  static void Capture(string name, bool allowFade = false) {
     string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "screenshots");
     if (!Directory.Exists(dir) || !Regex.IsMatch(name, "^[a-z]{2}-[a-z]+$"))
       throw new InvalidOperationException("Unexpected screenshot request");
@@ -54,8 +54,17 @@ static partial class IsaacTestHost {
           rect.right < 320 || rect.bottom < 180 || rect.right > 4096 || rect.bottom > 4096)
         throw new InvalidOperationException("No verified private game window");
       using (var image = new Bitmap(rect.right, rect.bottom, PixelFormat.Format24bppRgb)) {
-        if (!ReadFrame(image, window) || !HasColors(image))
+        if (!ReadFrame(image, window) || (!allowFade && !HasColors(image)))
           throw new InvalidOperationException("Private game window returned no rendered image");
+        if (allowFade) {
+          int peak = 0;
+          for (int y = 0; y < image.Height; y += 7)
+            for (int x = 0; x < image.Width; x += 7) {
+              var pixel = image.GetPixel(x, y);
+              peak = Math.Max(peak, Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)));
+            }
+          Console.WriteLine("FADE " + name + " " + peak);
+        }
         if (window != Verify(Desktop, DesktopName, Child, Game))
           throw new InvalidOperationException("Window changed during capture");
         using (var stream = File.Open(file, FileMode.CreateNew, FileAccess.Write))

@@ -3,6 +3,7 @@ import { LOG_HEADER } from "./constants";
 import {
   DisplayFlag,
   DoorVariant,
+  LevelCurse,
   RoomDescriptorFlag,
   RoomShape,
   RoomType,
@@ -141,11 +142,18 @@ export function relocateTreasure(
   const treasures = rooms.filter(
     (room) => room.Data?.Type === RoomType.TREASURE,
   );
+  const xl = !legacy && (level.GetCurses() & LevelCurse.LABYRINTH) !== 0;
+  // XL has two treasure rooms. Only the one connected to this door can move.
+  if (
+    treasures.length !== (xl ? 2 : 1) ||
+    (xl && (requested === undefined || requested.has(RoomType.TREASURE)))
+  ) {
+    return false;
+  }
   const from = ordinary
     ? rooms.find((d) => d.SafeGridIndex === door.TargetRoomIndex)
-    : treasures[0];
+    : treasures.find((d) => d.SafeGridIndex === door.TargetRoomIndex);
   if (
-    treasures.length !== 1 ||
     from?.Data === undefined ||
     from.Data.Type !== door.TargetRoomType ||
     from.SacrificeDone ||

@@ -1,42 +1,36 @@
-// Keep floor changes behind Isaac's loading animation, even when TRS text is hidden.
+// Use one opaque frame as a solid black backdrop. Never play or advance the sprite.
 export class LoadingScreen {
   private sprite: Sprite | undefined;
-  private nextFrame = 0;
-  private readonly black = Color(0, 0, 0, 1);
-  private readonly white = Color(1, 1, 1, 1);
+  private covered = false;
 
   start(): void {
+    this.covered = false;
     if (this.sprite === undefined) {
       this.sprite = Sprite();
       this.sprite.Load("gfx/ui/loading.anm2", true);
-    }
-    if (this.sprite.IsLoaded()) {
-      this.sprite.Play(this.sprite.GetDefaultAnimation(), true);
-      this.nextFrame = 0;
+      if (this.sprite.IsLoaded()) {
+        this.sprite.SetFrame(this.sprite.GetDefaultAnimation(), 0);
+        this.sprite.Color = Color(0, 0, 0, 1);
+      }
     }
   }
 
-  render(width: number, height: number, now: number): void {
+  render(width: number, height: number): void {
     const { sprite } = this;
     if (sprite === undefined || !sprite.IsLoaded()) {
       return;
     }
-    if (now >= this.nextFrame) {
-      if (sprite.IsFinished(sprite.GetDefaultAnimation())) {
-        sprite.Play(sprite.GetDefaultAnimation(), true);
-      }
-      sprite.Update();
-      this.nextFrame = now + 1000 / 30;
+    sprite.Scale = Vector(width / 480, height / 270);
+    sprite.Render(Vector(0, 0));
+    this.covered = true;
+  }
+
+  finish(): void {
+    if (!this.covered) {
+      return;
     }
-    // Fit the 480 by 270 animation by height and fill the sides on wide screens.
-    const scale = height / 270;
-    if (width > 480 * scale) {
-      sprite.Color = this.black;
-      sprite.Scale = Vector(width / 480, scale);
-      sprite.Render(Vector(0, 0));
-      sprite.Color = this.white;
-    }
-    sprite.Scale = Vector(scale, scale);
-    sprite.Render(Vector((width - 480 * scale) / 2, 0));
+    this.covered = false;
+    // Let Isaac fade the room and HUD in together, without a loading icon.
+    Game().Fadein(1 / 30, false);
   }
 }

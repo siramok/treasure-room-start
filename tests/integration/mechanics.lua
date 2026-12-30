@@ -7,9 +7,41 @@ return function(ctx)
     local samples, ties, pair, delay = 0, 0, 0, 15
     local visit, expected
 
+    -- Controlled XL regression. The left treasure's horizontal template
+    -- cannot move to 62 (exit down to 75). The upper treasure can.
+    local function checkSecondDoor()
+        local rooms, grid, doors = {}, {}, {}
+        for _,row in ipairs({{84,1,15},{83,4,5},{71,4,15},{62,2,15},{75,1,15}}) do
+            local idx,kind,mask=table.unpack(row)
+            local room={SafeGridIndex=idx,Data={Type=kind,Shape=1,Doors=mask},
+                Flags=0,VisitedCount=0,SpawnSeed=idx}
+            grid[idx]=room
+            table.insert(rooms,room)
+        end
+        for i,idx in ipairs({83,71}) do
+            doors[i]={Slot=i-1,TargetRoomIndex=idx,TargetRoomType=4,
+                IsLocked=function() return false end,IsBusted=function() return false end,
+                SetRoomTypes=function(self,_,kind) self.TargetRoomType=kind end}
+        end
+        TRS_LAYOUT={
+            GetRoom=function(self) return self end,GetRoomShape=function() return 1 end,
+            GetLevel=function(self) return self end,GetStartingRoomIndex=function() return 84 end,
+            GetRoomByIdx=function(_,idx) return grid[idx] or {} end,GetCurses=function() return 2 end,
+            UpdateVisibility=function() end,doors=function() return doors end,rooms=function() return rooms end
+        }
+        local choices=api.set()
+        choices:add(2)
+        local moved=api.move(nil,choices)
+        TRS_LAYOUT=nil
+        assert(moved and doors[1].TargetRoomType==4 and doors[2].TargetRoomType==2)
+        assert(grid[83].SpawnSeed==83 and grid[71].SpawnSeed==62 and grid[62].SpawnSeed==71)
+        ctx.log("Priority controlled XL second door passed")
+    end
+
     -- Rare pairs may never co-occur in a small set of real floors. Exercise the
     -- compiled selector and its actual priority list with reversed room order.
     local function checkPairs()
+        checkSecondDoor()
         assert(#TRS_TEST_PRIORITY == #priority, "Unexpected number of swappable types")
         local checked = 0
         for i, t in ipairs(priority) do

@@ -1,7 +1,9 @@
 import type { ControllerIndex, PlayerType } from "isaac-typescript-definitions";
 import {
   ButtonAction,
+  CallbackPriority,
   Challenge,
+  CollectibleType,
   Difficulty,
   LevelCurse,
   LevelStage,
@@ -13,6 +15,7 @@ import {
   CallbackCustom,
   ModCallbackCustom,
   ModFeature,
+  PriorityCallback,
   game,
   getAdjacentRoomGridIndexes,
   isEden,
@@ -21,7 +24,7 @@ import {
   isRepentogon,
 } from "isaacscript-common";
 import { challengeFilters, isCustomChallenge } from "../../challenges";
-import { shouldMoveTreasure } from "../../classicStart";
+import { rollNearbyTreasure, shouldMoveTreasure } from "../../classicStart";
 import { LOG_HEADER, MOD_NAME } from "../../constants";
 import { LoadingScreen } from "../../loadingScreen";
 import { gameLanguage, translate } from "../../localization";
@@ -30,8 +33,9 @@ import {
   ROOM_OPTIONS,
   config,
   lastSearch,
+  planetariumsAvailable,
 } from "../../modConfigMenu";
-import { moveTreasure } from "../../moveTreasure";
+import { hasTreasureEntrance, moveTreasure } from "../../moveTreasure";
 import {
   MAX_RESEEDS,
   QUICK_MS,
@@ -46,6 +50,7 @@ import {
   randomizeTreasure,
   selectedCurse,
   wantsToStop,
+  withoutLabyrinth,
 } from "../../quickStart";
 import {
   describeAlternatives,
@@ -100,10 +105,13 @@ interface Search {
   readonly rooms: ReadonlySet<number>;
   readonly curses: number | undefined;
   readonly direct: number | undefined;
+  readonly xlUnavailable?: boolean;
   readonly extended: boolean;
   readonly showProgress: boolean;
   readonly allowEden: boolean;
   readonly classic: boolean;
+  readonly wantNearby: boolean | undefined;
+  readonly retryingPlacement: boolean;
   readonly naturalStart: boolean;
   readonly attempts: number;
   readonly placement?: number;
@@ -112,6 +120,7 @@ interface Search {
 export class StartNewRun extends ModFeature {
   private search: Search | undefined;
   private forcedCurse: number | undefined;
+  private curseEvaluations = 0;
   private readonly loading = new LoadingScreen();
   private hidHUD = false;
   private notice: string | undefined;
@@ -123,7 +132,7 @@ export class StartNewRun extends ModFeature {
   private showedProgress = false;
   private cancelArmed = false;
 
-  // Isaac draws the minimap over the loading sprite. Leave an already hidden HUD alone.
+  // Isaac draws the minimap over the backdrop. Leave an already hidden HUD alone.
   private restoreHUD(): void {
     if (!this.hidHUD) {
       return;
@@ -153,33 +162,60 @@ export class StartNewRun extends ModFeature {
       return undefined;
     }
 
-    // The engine evaluates curses synchronously inside reseed. Never change the original floor,
-    // later levels, or other mods' unrelated curse bits.
-    this.forcedCurse = search.direct;
+    // XL must be requested while Isaac is building the map. On ordinary runs, wait until the room
+    // matches before adding the requested non-XL curse.
+    const evaluations = this.curseEvaluations;
+    this.forcedCurse =
+      !search.retryingPlacement && deferCurse(search) ? 0 : search.direct;
     try {
       Isaac.ExecuteCommand("reseed");
     } finally {
       this.forcedCurse = undefined;
     }
-    return this.check({
+    const next = {
       ...search,
       attempts: search.attempts + 1,
-    });
+    };
+    if (
+      this.curseEvaluations === evaluations &&
+      search.direct === LevelCurse.LABYRINTH &&
+      search.curses !== undefined &&
+      search.challenge === Challenge.NULL &&
+      game.GetLevel().GetCurses() === 0
+    ) {
+      const direct = withoutLabyrinth(
+        search.curses,
+        LevelCurse.LABYRINTH,
+        CURSE_OPTIONS.map((option) => option[2]),
+        game.GetSeeds().GetStartSeed(),
+      );
+      Isaac.DebugString(
+        `${LOG_HEADER} XL unavailable. Isaac skipped curse generation.`,
+      );
+      // Lua drops nil values from table constructors. Assign both fields directly so the XL-only
+      // fallback clears the old filters on this search.
+      next.direct = direct;
+      next.curses = direct;
+      next.xlUnavailable = direct === undefined;
+    }
+    return this.check(next);
   }
 
   private check(search: Search): Search | undefined {
     const level = game.GetLevel();
     const placement = level.GetDungeonPlacementSeed();
     const unchanged = search.attempts > 0 && placement === search.placement;
-    const cursesOK = matchesCurse(search.curses, level.GetCurses());
+    const actual = level.GetCurses();
+    const xl = (actual & LevelCurse.LABYRINTH) !== 0;
+    const pending = actual === 0 && deferCurse(search);
+    let cursesOK = pending || matchesCurse(search.curses, actual);
     const moving =
-      search.classic &&
-      shouldMoveTreasure(
-        placement,
-        (level.GetCurses() & LevelCurse.LABYRINTH) !== 0,
-      );
+      search.classic && shouldMoveTreasure(placement, xl, search.wantNearby);
     const neighbors =
-      cursesOK && (moving || search.rooms.size > 0) ? adjacentTypes() : [];
+      cursesOK &&
+      (moving || search.wantNearby !== undefined || search.rooms.size > 0)
+        ? adjacentTypes()
+        : [];
     let roomsOK = matchesRooms(
       search.rooms,
       neighbors,
@@ -188,16 +224,12 @@ export class StartNewRun extends ModFeature {
     let moved = false;
     // Original Repentance preserves natural starts whenever a filter already matches.
     const trade =
-      search.naturalStart &&
-      !roomsOK &&
-      (level.GetCurses() & LevelCurse.LABYRINTH) === 0;
-    if (
-      !unchanged &&
-      (moving || trade) &&
-      neighbors.includes(RoomType.TREASURE)
-    ) {
+      (search.naturalStart || (xl && search.challenge === Challenge.NULL)) &&
+      !roomsOK;
+    const treasureNearby = neighbors.includes(RoomType.TREASURE);
+    if (!unchanged && treasureNearby && (moving || trade)) {
       if (roomsOK) {
-        // A nearby selected room already qualifies. Randomizing treasure is best effort.
+        // A selected neighbor always wins, even if treasure has nowhere safe to go.
         moved = moveTreasure();
       } else if (search.challenge === Challenge.NULL) {
         // Try a room already on this floor before paying for another generation.
@@ -205,24 +237,48 @@ export class StartNewRun extends ModFeature {
         roomsOK = moved;
       }
     }
+    if (roomsOK && pending && search.direct !== undefined) {
+      if (!hasBlackCandle()) {
+        level.AddCurse(search.direct as LevelCurse, false);
+      }
+      cursesOK = matchesCurse(search.curses, level.GetCurses());
+    }
+    // A keep roll needs a real entrance, even on XL where neither treasure may be nearby.
+    const retryPlacement =
+      cursesOK &&
+      search.wantNearby !== undefined &&
+      (search.wantNearby ? !hasTreasureEntrance() : treasureNearby && !moved);
     const elapsed = Isaac.GetTime() - search.start;
     const result = checkFloor({
-      roomsOK,
+      roomsOK: roomsOK && !retryPlacement,
       cursesOK,
-      forced: search.attempts > 0 && search.direct !== undefined,
+      forced:
+        (search.attempts > 0 && search.direct !== undefined) ||
+        (pending && roomsOK),
       unchanged,
       attempts: search.attempts,
       elapsed,
       extended: search.extended,
     });
     if (result === "continue") {
-      return {
+      const next = {
         ...search,
         placement,
       };
+      if (retryPlacement && !search.retryingPlacement) {
+        // Keep the qualifying curse, including none, so placement retries do not favor XL.
+        next.retryingPlacement = true;
+        next.direct = level.GetCurses() & STANDARD_CURSES;
+      }
+      return next;
     }
     if (result === "matched") {
       recordSearch(search, "Matched", moved);
+      if (search.wantNearby !== undefined) {
+        Isaac.DebugString(
+          `${LOG_HEADER} Treasure ${search.wantNearby ? "near" : "far"} on ${xl ? "XL" : "ordinary"} floor after ${search.attempts} reseeds. Swapped: ${moved}.`,
+        );
+      }
       if (search.attempts === 0) {
         return undefined;
       }
@@ -286,9 +342,12 @@ export class StartNewRun extends ModFeature {
 
     const optedIn = optedInChallenge(challenge);
     const plus = isRepentancePlus();
-    let rooms = selectedRooms(character);
+    const lockedPlanetarium =
+      config.enablePlanetariumRoomType && !planetariumsAvailable();
+    let rooms = selectedRooms(character, lockedPlanetarium);
     const classic =
       plus &&
+      !(lockedPlanetarium && rooms.size === 0) &&
       (challenge === Challenge.NULL || optedIn) &&
       randomizeTreasure(rooms, RoomType.TREASURE);
     const choices = CURSE_OPTIONS.filter(([key]) => config[key]).map(
@@ -324,9 +383,14 @@ export class StartNewRun extends ModFeature {
       direct,
       // Avoid running down the clock in SPEED!
       extended: config.extendedSearch && challenge !== Challenge.SPEED,
-      showProgress: config.showSearchProgress,
+      showProgress: config.showSearchText,
       allowEden: plus,
       classic,
+      wantNearby:
+        classic && challenge === Challenge.NULL && rooms.size === 0
+          ? rollNearbyTreasure(game.GetLevel().GetDungeonPlacementSeed())
+          : undefined,
+      retryingPlacement: false,
       naturalStart: !plus && challenge === Challenge.NULL,
       attempts: 0,
     });
@@ -377,6 +441,7 @@ export class StartNewRun extends ModFeature {
           search,
           countNotice("Stopped by player", search.attempts),
         );
+        this.loading.finish();
         return;
       }
       this.cancelArmed = !pressed;
@@ -402,6 +467,7 @@ export class StartNewRun extends ModFeature {
       }
       const next = this.reroll(current);
       if (next === undefined) {
+        this.loading.finish();
         return;
       }
       count++;
@@ -419,7 +485,7 @@ export class StartNewRun extends ModFeature {
   @Callback(ModCallback.POST_RENDER)
   postRender(): void {
     const { search, loading, notice } = this;
-    // Cover pending rerolls with the native animation, even before the first playable frame.
+    // Cover pending rerolls even before the first playable frame.
     if (search === undefined && this.hidHUD) {
       this.restoreHUD();
     }
@@ -453,13 +519,13 @@ export class StartNewRun extends ModFeature {
     }
     const width = Isaac.GetScreenWidth();
     const now = Isaac.GetTime();
-    loading.render(width, height, now);
+    loading.render(width, height);
+    const hud = game.GetHUD();
+    if (hud.IsVisible()) {
+      hud.SetVisible(false);
+      this.hidHUD = true;
+    }
     if (!search.showProgress) {
-      const hud = game.GetHUD();
-      if (hud.IsVisible()) {
-        hud.SetVisible(false);
-        this.hidHUD = true;
-      }
       return;
     }
     // Only accept a fresh press after the player has seen how to cancel.
@@ -480,7 +546,7 @@ export class StartNewRun extends ModFeature {
         (text) => font?.GetStringWidthUTF8(text) ?? Isaac.GetTextWidth(text),
       );
     }
-    // A real New Run can still be showing the floor banner above the loading sprite.
+    // Leave room for the floor banner during a new run.
     centerText(
       `${MOD_NAME}  -  ${translate("Rerolls")}: ${search.attempts} / ${MAX_RESEEDS}`,
       height * 0.33 - 13,
@@ -509,6 +575,16 @@ export class StartNewRun extends ModFeature {
     this.notice = undefined;
   }
 
+  // Isaac stops at the first non-nil answer. Observe generation before other mods can block our
+  // request, so their veto doesn't look like a floor that skipped generation.
+  @PriorityCallback(ModCallback.POST_CURSE_EVAL, CallbackPriority.IMPORTANT)
+  observeCurseEval(): undefined {
+    if (this.forcedCurse !== undefined) {
+      this.curseEvaluations++;
+    }
+    return undefined;
+  }
+
   @Callback(ModCallback.POST_CURSE_EVAL)
   postCurseEval(
     curses: BitFlags<LevelCurse>,
@@ -522,6 +598,24 @@ export class StartNewRun extends ModFeature {
       this.forcedCurse,
     ) as BitFlags<LevelCurse>;
   }
+}
+
+function deferCurse(search: Search): boolean {
+  return (
+    search.challenge === Challenge.NULL &&
+    search.direct !== undefined &&
+    search.direct !== 0 &&
+    search.direct !== LevelCurse.LABYRINTH
+  );
+}
+
+function hasBlackCandle(): boolean {
+  for (let i = 0; i < game.GetNumPlayers(); i++) {
+    if (Isaac.GetPlayer(i).HasCollectible(CollectibleType.BLACK_CANDLE)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Keep a single snapshot per save slot. Skipped runs and Continue leave it intact.
@@ -546,6 +640,13 @@ function recordSearch(search: Search, outcome: string, moved = false) {
   lastSearch.curse = names.join(", ");
   if (names.length === 0) {
     lastSearch.curse = curses === 0 ? "None" : "Other";
+    if (search.xlUnavailable === true) {
+      if (search.rooms.size === 0) {
+        lastSearch.outcome = "XL unavailable";
+      } else {
+        lastSearch.curse = "XL unavailable";
+      }
+    }
   }
 }
 
@@ -725,10 +826,16 @@ function adjacentTypes(): readonly RoomType[] {
   return types;
 }
 
-function selectedRooms(character: PlayerType): ReadonlySet<number> {
+function selectedRooms(
+  character: PlayerType,
+  lockedPlanetarium: boolean,
+): ReadonlySet<number> {
   const types = new Set<RoomType>();
   for (const [key, , roomTypes] of ROOM_OPTIONS) {
-    if (config[key]) {
+    if (
+      config[key] &&
+      !(lockedPlanetarium && key === "enablePlanetariumRoomType")
+    ) {
       for (const type of roomTypes) {
         types.add(type);
       }

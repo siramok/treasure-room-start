@@ -66,9 +66,22 @@ return function(ctx)
         assert(rows[2].Display():find(t("Shop"),1,true))
         assert(rows[3].Display():find(t("Darkness"),1,true))
         assert(s.room == "Shop" and s.curse == "Darkness")
+        s.curse = "XL unavailable"
+        assert(rows[3].Display():find(t(s.curse),1,true))
+        if lang~="en" then assert(t(s.curse)~=s.curse and t("Locked")~="Locked") end
+        s.curse = "Darkness"
+        local curses = pages[t("Curses")]
+        local disabled, saved = curses[1].CurrentSetting(), curses[2].CurrentSetting()
+        curses[1].OnChange(true)
+        assert(curses[2].NoCursorHere and curses[2].Color)
+        curses[2].OnChange(not saved)
+        assert(curses[2].CurrentSetting()==saved)
+        curses[1].OnChange(false)
+        assert(not curses[2].NoCursorHere and not curses[2].Color)
+        curses[1].OnChange(disabled)
         local run = TRS_TEST_RUN
         local progress = pages[t("Settings")][3]
-        assert(progress.Display():find(t("Show Search Progress"),1,true))
+        assert(progress.Display():find(t("Show Search Text"),1,true))
         assert(not progress.CurrentSetting())
         local choices = api.set()
         choices:add(2)
@@ -77,13 +90,14 @@ return function(ctx)
                       showProgress=progress.CurrentSetting()}
         run.ready, run.goalWidth = true, 0
         run.loading:start()
-        assert(run.loading.sprite:IsLoaded(), "Cannot load the real loading sprite")
+        assert(run.loading.sprite:IsLoaded(), "Cannot load the search backdrop")
         local hud = Game():GetHUD()
         local visible = hud:IsVisible()
         run:postRender()
         assert(not hud:IsVisible(), "Minimap visible during a hidden search")
         run:showNotice(run.search, "Hidden progress test")
-        assert(not run.notice and run.loading.nextFrame>0, "Expected only the loading animation")
+        assert(not run.notice and run.loading.covered and run.loading.sprite:GetFrame()==0,
+               "Expected a static backdrop")
         assert(not run.showedProgress and not run.cancelArmed and run.goalWidth==0)
         local paused = run.search
         menu.IsVisible = true
