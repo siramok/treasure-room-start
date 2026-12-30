@@ -1,10 +1,16 @@
-// This is the entry point for the TypeScriptToLua bundler, which is set in the "tsconfig.json"
-// file. All this file does is immediately execute the "main()" function in the "main.ts" file. (We
-// don't want to point the TypeScriptToLua bundler at the "main.ts" file directly, because this can
-// cause bugs relating to the temporal dead zone.)
+// Loading isaacscript-common initializes Repentance-only engine bindings. Use the same feature
+// check as isRepentance() and load only the applicable entry point.
+import type * as Afterbirth from "./afterbirth";
+import type * as Repentance from "./main";
 
-import { main } from "./main";
+declare function require(this: void, path: "./main"): typeof Repentance;
+declare function require(this: void, path: "./afterbirth"): typeof Afterbirth;
 
-main();
-
-// Do not add any code to this file! Edit the "main.ts" file instead.
+const spriteMeta = getmetatable(Sprite) as LuaMap<string, unknown> | undefined;
+const spriteClass = spriteMeta?.get("__class") as
+  LuaMap<string, unknown> | undefined;
+if (typeof spriteClass?.get("GetAnimation") === "function") {
+  require("./main").main();
+} else {
+  require("./afterbirth").initAfterbirth();
+}

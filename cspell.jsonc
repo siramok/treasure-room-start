@@ -28,5 +28,5 @@
     "mod/content/rooms/**",
     "mod/resources/rooms/**",
   ],
-  "words": [],
+  "words": ["Replayable", "SANX", "siramok", "technote", "uncursed", "WASD"],
 }

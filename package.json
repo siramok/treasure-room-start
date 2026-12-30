@@ -1,7 +1,7 @@
 {
   "name": "trs-mod",
-  "version": "1.16.0",
-  "description": "A mod for The Binding of Isaac: Repentance.",
+  "version": "2.0.0",
+  "description": "Choose starting rooms and curses in The Binding of Isaac: Repentance and Repentance+.",
   "keywords": [
     "isaac",
     "mod",
@@ -13,24 +13,40 @@
   "type": "module",
   "scripts": {
     "build": "tstl",
-    "lint": "tsx ./scripts/lint.ts",
+    "lint": "node ./scripts/lint.ts",
     "nuke": "isaacscript nuke",
     "publish": "isaacscript publish",
     "start": "isaacscript monitor",
+    "test": "node --test scripts/quickStart.test.ts",
+    "test:integration": "python -B tests/integration/run.py",
+    "test:integration:unit": "python -B -m unittest discover -s tests/integration",
     "update": "isaacscript update"
   },
   "dependencies": {
-    "isaac-typescript-definitions": "^41.0.0",
-    "isaacscript-common": "^87.2.2"
+    "isaac-typescript-definitions": "43.0.8",
+    "isaacscript-common": "87.10.3"
   },
   "devDependencies": {
-    "isaacscript": "^3.39.0",
-    "isaacscript-common-node": "^3.0.0",
-    "isaacscript-lint": "^6.19.0",
-    "isaacscript-spell": "^1.14.0",
-    "isaacscript-tsconfig": "^5.0.0",
-    "tsx": "^4.7.0",
-    "typescript": "^5.3.3",
-    "typescript-to-lua": "^1.23.0"
-  }
+    "@prettier/plugin-xml": "3.4.2",
+    "@tsconfig/node-lts": "24.0.0",
+    "@tsconfig/strictest": "2.0.8",
+    "@types/node": "26.3.0",
+    "complete-tsconfig": "1.7.0",
+    "cspell": "10.1.1",
+    "cspell-check-unused-words": "1.6.3",
+    "eslint": "10.9.1",
+    "eslint-config-complete": "4.21.3",
+    "eslint-config-isaacscript": "6.1.0",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "isaacscript": "6.0.14",
+    "isaacscript-spell": "1.15.2",
+    "isaacscript-tsconfig": "7.1.0",
+    "prettier": "3.9.6",
+    "prettier-plugin-organize-imports": "4.3.0",
+    "prettier-plugin-packagejson": "3.0.2",
+    "ts-prune-2": "0.10.7",
+    "typescript": "6.0.2",
+    "typescript-to-lua": "1.37.6"
+  },
+  "packageManager": "pnpm@11.25.0"
 }

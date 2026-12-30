@@ -9,6 +9,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/workflows/setup
       - run: npm run build
+      - run: test -s mod/main.lua
+      - run: npm test
+      - run: python3 -B -m unittest discover -s tests/integration
 
   lint:
     runs-on: ubuntu-latest

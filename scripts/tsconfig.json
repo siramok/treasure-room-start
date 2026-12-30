@@ -2,9 +2,15 @@
 {
   "$schema": "https://raw.githubusercontent.com/IsaacScript/isaacscript/main/packages/isaacscript-cli/schemas/tsconfig-strict-schema.json",
 
-  // We extend the IsaacScript config for Node.js:
-  // https://github.com/IsaacScript/isaacscript/blob/main/packages/isaacscript-tsconfig/tsconfig.node.json
-  "extends": "isaacscript-tsconfig/tsconfig.node.json",
+  "extends": [
+    "complete-tsconfig/tsconfig.base.json",
+    "complete-tsconfig/tsconfig.node.json"
+  ],
+  "compilerOptions": {
+    "rootDir": "..",
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
 
   // We want to lint every file in this directory. Two entries for each file extension are needed
   // because TypeScript will exclude files that begin with a period from an asterisk glob by
@@ -25,6 +31,6 @@
     "./**/*.mts",
     "./**/.*.mts",
     "./**/*.tsx",
-    "./**/.*.tsx",
-  ],
+    "./**/.*.tsx"
+  ]
 }

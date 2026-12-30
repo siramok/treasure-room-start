@@ -4,19 +4,27 @@
   <name>Treasure Room Start</name>
   <directory>treasure room start</directory>
   <id>2560433301</id>
-  <description>This mod will automatically restart new runs until you start next to a desired room type or with a desired floor curse. Treasure rooms and planetariums are the room types enabled by default, but other room types can be enabled using Mod Config Menu. Treasure Room Start was created using the [url=isaacscript.github.io] IsaacScript framework [/url], its source code can be [url=github.com/siramok/treasure-room-start] found on Github [/url] for those interested.
+  <description>
+    This mod lets you choose which rooms you start next to and which curses you start with. By default, only Treasure Rooms are enabled and curses work just like they do in the vanilla game.
+
+Treasure Room Start was created using the [url=https://isaacscript.github.io/]IsaacScript framework[/url]. The source code can be [url=https://github.com/siramok/treasure-room-start]found on GitHub[/url] for those interested.
 
 [h1]Features[/h1]
 [list]
-[*] Automatically start new runs next to particular room types (treasure and planetarium rooms enabled by default).
-[*] Automatically start new runs with particular floor curses (all enabled by default, like the vanilla game).
-[*] Preserves your run streak.
-[*] Also works when manually holding R to restart runs, or when victory lapping.
-[*] Compatibility with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2681875787] Beyond [/url] modded characters.
+[*] Start next to a room of your choice (Treasure Room, Planetarium, Library, Shop, etc.).
+[*] Pick a starting curse, or disable curses on the first floor.
+[*] If you miss the old random starts, turn off all the room types on Repentance+. You'll still get a Treasure Room next door every now and then.
+[*] Automatic rerolls preserve your win streak. Holding R to restart a run still resets it.
+[*] Now supports French, German, Japanese, Korean, Russian, Simplified Chinese and Spanish in addition to English.
 [/list]
 
 [h1]Configuration[/h1]
-I recommended that you subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2681875787] Mod Config Menu Pure [/url] to configure this mod's settings.</description>
-  <version>1.14</version>
+I recommend subscribing to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3701683951]Mod Config Menu - Impure[/url] to configure this mod. During a run, press L (or click the right stick) and select [b]TR Start[/b]. Your settings apply to new runs and restarts with R.
+
+For example, to start on an XL floor next to either a Shop or a Library, enable just those two room types and select Curse of the Labyrinth.
+
+If you've made a custom challenge, you can enable Treasure Room Start for it by [url=https://github.com/siramok/treasure-room-start#for-custom-challenge-authors]registering your challenge by name in Lua[/url].
+  </description>
+  <version>2.0.0</version>
   <visibility>Public</visibility>
 </metadata>

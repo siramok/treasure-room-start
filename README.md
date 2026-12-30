@@ -1,32 +1,71 @@
-# Treasure Room Start <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2560433301"><img src="https://img.shields.io/endpoint.svg?url=https%3A%2F%2Fshieldsio-steam-workshop.jross.me%2F2560433301%2Fsubscriptions-text&style=for-the-badge" alt="Steam Workshop downloads"></a> ![Build Status](https://github.com/siramok/treasure-room-start/actions/workflows/ci.yml/badge.svg)
+# Treasure Room Start
 
-Treasure Room Start is a mod for [_The Binding of Isaac: Repentance_](https://store.steampowered.com/app/1426300/The_Binding_of_Isaac_Repentance/), written in [TypeScript](https://www.typescriptlang.org/) using the [IsaacScript](https://isaacscript.github.io/) framework. It will automatically restart new runs until you start next to a desired room type or with a desired floor curse.
+[![Steam Workshop subscribers](https://img.shields.io/steam/subscriptions/2560433301?style=flat-square&logo=steam&logoColor=white&label=Subscribers&labelColor=182938&color=3e88ab)](https://steamcommunity.com/sharedfiles/filedetails/?id=2560433301)
+[![Steam Workshop favorites](https://img.shields.io/steam/favorites/2560433301?style=flat-square&label=Favorites&labelColor=182938&color=bf8238)](https://steamcommunity.com/sharedfiles/filedetails/?id=2560433301)
+[![Steam Workshop views](https://img.shields.io/steam/views/2560433301?style=flat-square&label=Views&labelColor=182938&color=69679d)](https://steamcommunity.com/sharedfiles/filedetails/?id=2560433301)
+
+Treasure Room Start is a mod for [_The Binding of Isaac: Repentance_](https://store.steampowered.com/app/1426300/The_Binding_of_Isaac_Repentance/) and _Repentance+_, written in [TypeScript](https://www.typescriptlang.org/) using the [IsaacScript](https://isaacscript.github.io/) framework. It lets you choose which rooms you start next to and which curses you start with.
 
 ## Features
 
-- Automatically start new runs next to particular room types (treasure and planetarium rooms enabled by default).
-- Automatically start new runs with particular floor curses (all enabled by default, like the vanilla game).
-- Preserves your run streak.
-- Also works when manually holding R to restart runs, or when victory lapping.
-- Compatibility with [Beyond](url=https://steamcommunity.com/sharedfiles/filedetails/?id=2681875787) modded characters.
+- Start next to a room of your choice (Treasure Room, Planetarium, Library, Shop, etc.).
+- Pick a starting curse, or disable curses on the first floor.
+- If you miss the old random starts, turn off all the room types on Repentance+. You'll still get a Treasure Room next door every now and then.
+- Automatic rerolls preserve your win streak. Holding **R** to restart a run still resets it.
+- Now supports French, German, Japanese, Korean, Russian, Simplified Chinese and Spanish in addition to English.
 
-## How To Play
+## Quick start
 
-As of the latest update, this mod requires that you own the [Repentance DLC](https://store.steampowered.com/app/1426300/The_Binding_of_Isaac_Repentance/). You can play by subscribing to this mod on [the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2560433301). (Subscribing to the mod will automatically download and install it once you launch the game.)
+You can play by subscribing to [Treasure Room Start on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2560433301). REPENTOGON isn't required. Support for Afterbirth+ is experimental.
 
-## How To Compile
+I recommend subscribing to [Mod Config Menu - Impure](https://steamcommunity.com/sharedfiles/filedetails/?id=3701683951) to configure this mod. During a run, press **L** (or click the **right stick**) and select **TR Start**. Your settings apply to new runs and restarts with **R**. TRS skips continued runs and Victory Laps.
 
-If you are a developer and want to build the mod yourself, perform the following steps:
+### Room choices and random starts
 
-- Download and install [Node.js](https://nodejs.org/en/download/) (Windows Installer .msi, 64-bit).
-- Download and install [Git](https://git-scm.com/download/win) (64-bit Git for Windows setup).
-- Download (or clone) this repository:
-  - Click on the "Code" button in the top-right-corner of this page.
-  - Click on "Download ZIP".
-- Unzip the zip file to a new directory.
-- Open the command prompt (or another shell of your choice).
-- Use the `cd` command to navigate to the place where you unzipped the repository.
-- Use the `pnpm install --frozen-lockfile` command to install the project dependencies.
-- Use the `npx isaacscript` command to start the IsaacScript watcher.
-- If IsaacScript is successful, you will see "Compilation successful." (You can continue to leave the terminal window open; it will monitor for changes in your project, and recompile if necessary.)
-- Completely close Isaac if it is already open, and then open the game again, and the mod should be in the list of mods. You can now play or test the mod.
+By default, only Treasure Rooms are enabled and Isaac picks the curses as usual. If you're looking for a Planetarium, make sure you turn Treasure Rooms off. Otherwise, the Treasure Room next door is enough to end the search.
+
+For example, to start on an XL floor next to either a Shop or a Library, enable just those two room types and select **Curse of the Labyrinth**.
+
+| Start you want         | What to select                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| Planetarium nearby     | Unlock Planetariums, then make **Planetariums** your only room choice.                            |
+| Shop nearby, no curse  | Select only **Shops** and turn on **Disable Starting Curses**.                                    |
+| XL floor               | Select only **Curse of the Labyrinth** and leave **Disable Starting Curses** off.                 |
+| No room preference     | Turn off all room choices. Your curse settings still apply, and treasure can still appear nearby. |
+| Isaac's standard start | Turn off **Enable TRS**. TRS keeps your preferences.                                              |
+
+| Planetarium selected in Rooms                                                                                         | Search for a curse-free Planetarium start                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [![Rooms menu with Planetariums on and other room types off](docs/screenshots/rooms.png)](docs/screenshots/rooms.png) | [![Search screen showing the room and curse preferences and reroll count](docs/screenshots/search.png)](docs/screenshots/search.png) |
+
+If a search is taking too long, move or shoot once the prompt appears to keep the current floor.
+
+[Settings guide](docs/settings.md) · [Troubleshooting](docs/settings.md#troubleshooting) · [Changelog](CHANGELOG.md)
+
+## For custom challenge authors
+
+If you've made a custom challenge for Repentance or Repentance+, you can enable Treasure Room Start for it by adding the following to your mod's Lua initialization code. Replace `My Challenge` with the exact name of your challenge from `challenges.xml`.
+
+```lua
+TreasureRoomStartChallenges = TreasureRoomStartChallenges or {}
+TreasureRoomStartChallenges["My Challenge"] = true
+```
+
+The two mods can load in either order. Players who don't have Treasure Room Start installed can still play your challenge.
+
+Only enable this if your challenge can handle rerolls and room swaps and has no special room or curse restrictions. Players can still turn off **Challenges** in **TR Start**.
+
+## How to compile
+
+If you'd like to build the mod yourself, install [Node.js](https://nodejs.org/en/download/) 24 or later and the version of pnpm listed in [package.json](package.json). Download or clone this repository, open a terminal in the project directory and run the following commands.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm lint
+pnpm build
+```
+
+`pnpm build` writes `mod/main.lua`. If you'd like to test your changes in Isaac, run `pnpm start` and leave the terminal open. IsaacScript will watch for changes, recompile the mod and copy it to Isaac's mods folder. Make sure you only have one copy of Treasure Room Start enabled.
+
+[Integration tests](docs/integration-tests.md) · [Build status](https://github.com/siramok/treasure-room-start/actions/workflows/ci.yml)

@@ -1,36 +1,20 @@
-import { $, $s, commandExists, lintScript } from "isaacscript-common-node";
+import { execSync } from "node:child_process";
 
-await lintScript(async () => {
-  const promises: Array<Promise<unknown>> = [];
+// Use the project's pinned tools. Linting should never install global packages.
+const checks = [
+  "tsc --noEmit",
+  "tsc --project scripts/tsconfig.json",
+  "eslint --max-warnings 0 .",
+  "prettier --check .",
+  "ts-prune --error",
+  "cspell --no-progress --no-summary .",
+  "cspell-check-unused-words",
+];
 
-  promises.push(
-    // Use Prettier to check formatting.
-    // - "--log-level=warn" makes it only output errors.
-    $`prettier --log-level=warn --check .`,
-
-    // Type-check the code using the TypeScript compiler.
-    $`tsc --noEmit`,
-
-    // Use ESLint to lint the TypeScript.
-    // - "--max-warnings 0" makes warnings fail, since we set all ESLint errors to warnings.
-    $`eslint --max-warnings 0 .`,
-
-    // Check for unused exports.
-    // - "--error" makes it return an error code of 1 if unused exports are found.
-    $`ts-prune --error`,
-
-    // Spell check every file using CSpell.
-    // - "--no-progress" and "--no-summary" make it only output errors.
-    $`cspell --no-progress --no-summary .`,
-
-    // Check for unused CSpell words.
-    $`cspell-check-unused-words`,
-  );
-
-  if (commandExists("python")) {
-    $s`pip install isaac-xml-validator --upgrade --quiet`;
-    promises.push($`isaac-xml-validator --quiet`);
+for (const check of checks) {
+  try {
+    execSync(check, { stdio: "inherit" });
+  } catch {
+    process.exitCode = 1;
   }
-
-  await Promise.all(promises);
-});
+}

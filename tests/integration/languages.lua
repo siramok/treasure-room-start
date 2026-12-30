@@ -1,0 +1,85 @@
+-- Exercise a supplied locale code in the real MCM and render one hidden HUD frame.
+-- cspell:ignore teammeatex Salas Räume Salles Комнаты
+return function(ctx)
+    local menu = ModConfigMenu
+    local add = menu.AddSetting
+    local pages = {}
+    menu.AddSetting = function(cat, page, opt)
+        if cat == "TR Start" then
+            pages[page] = pages[page] or {}
+            if type(opt.Display) == "function" then table.insert(pages[page], opt) end
+        end
+        return add(cat, page, opt)
+    end
+    local api = require("candidate")
+    menu.AddSetting = add
+    local t = function(key) return api.locale.translate(nil, key) end
+    local ready, capture = false, nil
+    ctx.test:AddCallback(ModCallbacks.MC_POST_UPDATE, function() ready = true end)
+    ctx.test:AddCallback(ModCallbacks.MC_POST_RENDER, ctx.guard(function()
+        if not ready then return end
+        if capture then return capture() end
+        local lang = TRS_PHASE
+        local samples = {en="A", es="ñ", de="ü", ru="Я", jp="あ", kr="한", zh="中", fr="é"}
+        local glyph = assert(samples[lang], "Unexpected locale " .. tostring(lang))
+        local widths, fonts = {}, {}
+        local prefix = TRS_EDITION == "plus" and "teammeatex/teammeatex" or "teammeatfont"
+        for _,file in ipairs({prefix.."10", prefix.."12"}) do
+            local font = Font()
+            font:Load("font/" .. file .. ".fnt")
+            fonts[#fonts+1] = font
+            widths[#widths+1] = font:GetStringWidthUTF8(glyph)
+        end
+        ctx.log("LANG " .. lang .. " native=" .. Options.Language .. " glyph_widths=" .. table.concat(widths,","))
+        assert(widths[1] > 0 and widths[2] > 0, "Missing font metrics for " .. lang)
+        local labels = {en="Rooms", es="Salas", de="Räume", ru="Комнаты", jp="部屋",
+                        kr="방", zh="房间", fr="Salles"}
+        assert(t("Rooms") == labels[lang], "Wrong translation for " .. lang)
+        assert(api.locale.gameLanguage(nil) == lang)
+        assert(api.locale.translate(nil, "Rooms", "unsupported") == "Rooms")
+        assert(t("An unknown message") == "An unknown message")
+        local previous, minGap = 0, 76
+        for _,name in ipairs({"Rooms", "Curses", "Settings", "Result", "About"}) do
+            local page = assert(pages[t(name)], "Missing menu page " .. name)
+            local width = fonts[2]:GetStringWidthUTF8(t(name))
+            minGap = math.min(minGap, 76 - (previous + width)/2)
+            previous = width
+            for i, opt in ipairs(page) do
+                if opt.Info then
+                    local lines = menu.ConvertDisplayToTextTable(opt.Info, 260, fonts[1])
+                    if #lines > 3 then ctx.log("OVERFLOW " .. name .. " " .. i .. " help") end
+                    for _,line in ipairs(lines) do
+                        local pixels = fonts[1]:GetStringWidthUTF8(line)
+                        if pixels > 340 then ctx.log("OVERFLOW " .. name .. " " .. i .. " width " .. pixels) end
+                    end
+                end
+            end
+        end
+        ctx.log("TAB GAP " .. minGap)
+        assert(minGap >= 14, "Tab overlaps the selection arrow")
+        local rooms = pages[t("Rooms")]
+        assert(#rooms == 10 and rooms[1].Display():find(t("Treasure Rooms"),1,true))
+        local rows = pages[t("Result")]
+        local s = api.result
+        s.outcome, s.room, s.curse = "Matched", "Shop", "Darkness"
+        assert(rows[1].Display() == t("Matched"))
+        assert(rows[2].Display():find(t("Shop"),1,true))
+        assert(rows[3].Display():find(t("Darkness"),1,true))
+        assert(s.room == "Shop" and s.curse == "Darkness")
+        local run = TRS_TEST_RUN
+        local choices = api.set()
+        choices:add(2)
+        choices:add(24)
+        run.search = {rooms=choices, attempts=12, curses=1, start=Isaac.GetTime()-1200}
+        run.ready, run.goalWidth = true, 0
+        run:postRender()
+        assert(run.showedProgress and table.concat(run.goals, " "):find(t("Shop"),1,true))
+        run.search = nil
+        if menu.TRSSelectPage then
+            s.attempts, s.elapsed, s.moved = 12, 1250, true
+            capture = require("screenshots")(ctx, t, run, choices)
+            return
+        end
+        ctx.finish()
+    end))
+end
