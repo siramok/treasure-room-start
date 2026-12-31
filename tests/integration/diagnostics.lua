@@ -11,6 +11,14 @@ return function(ctx)
         local start = level:GetStartingRoomIndex()
         local reasons, details = {}, {}
         local function reject(reason) reasons[reason] = true end
+        if to.Data.Type==7 or to.Data.Type==10 then
+            ctx.each(function(d)
+                local i,j=from.SafeGridIndex,d.SafeGridIndex
+                if d.Data.Type==29 and math.abs(i%13-j%13)+math.abs(i//13-j//13)==2 then
+                    reject("ultra-secret-approach")
+                end
+            end)
+        end
         if total ~= (TRS_XL and 2 or 1) then reject("treasure-count") end
         if ctx.game:GetRoom():GetRoomShape() ~= 1 then reject("start-shape") end
         ctx.doors(function(d)
@@ -40,7 +48,7 @@ return function(ctx)
                         table.insert(details, ("s%d=%d/%d/%d/%d"):format(i-1,n,data.Type,data.Shape,data.Doors))
                         if incoming.Data.Doors & (1<<(i-1)) == 0 then reject(label.."-mask") end
                         if data.Type==7 or data.Type==8 or data.Type==29 then
-                            if to.Data.Type==7 then reject(label.."-hidden") end
+                            if data.Type~=7 or to.Data.Type==7 then reject(label.."-hidden") end
                         else
                             exits = exits+1
                             if (n==start)~=near then reject(label.."-position") end

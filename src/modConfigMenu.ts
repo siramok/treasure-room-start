@@ -20,7 +20,8 @@ export function planetariumsAvailable(): boolean {
 }
 
 export function initModConfigMenu(): void {
-  if (!isRepentancePlus()) {
+  const plusMenu = isRepentancePlus();
+  if (!plusMenu) {
     useOriginalFonts();
   }
   mod.saveDataManager("modConfigMenu", saved);
@@ -28,7 +29,7 @@ export function initModConfigMenu(): void {
   const save = () => {
     mod.saveDataManagerSave();
   };
-  let refresh = buildMenu(save, undefined, planetariumsAvailable);
+  let refresh = buildMenu(save, undefined, planetariumsAvailable, plusMenu);
   // MCM stores page names and help text at registration. Rebuild them when the language changes at
   // the title screen, without registering another callback.
   mod.AddCallbackCustom(
@@ -36,7 +37,7 @@ export function initModConfigMenu(): void {
     () => {
       if (language !== gameLanguage()) {
         language = gameLanguage();
-        refresh = buildMenu(save, undefined, planetariumsAvailable);
+        refresh = buildMenu(save, undefined, planetariumsAvailable, plusMenu);
       }
       refresh?.();
     },

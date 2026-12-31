@@ -98,7 +98,8 @@ return function(ctx)
             Isaac.ExecuteCommand("reseed")
             if TRS_XL and samples==10 then assert(l:GetCurses()==2,"XL unavailable on this save") end
             if (TRS_XL and l:GetCurses()==2) or
-                (not TRS_XL and l:GetCurses()==0 and (abp or (l:GetDungeonPlacementSeed() // 256) % 4 ~= 0)) then
+                (not TRS_XL and l:GetCurses()==0 and (TRS_EDITION~="plus" or
+                    (l:GetDungeonPlacementSeed() // 256) % (g.Difficulty==1 and 6 or 3) ~= 0)) then
                 local controlled = prepare and prepare(ctx,t)
                 local sources, targets, treasures, doors = {}, {}, {}, {}
                 local start, total, adjacent = l:GetStartingRoomIndex(), 0, false

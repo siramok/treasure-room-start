@@ -24,7 +24,11 @@ import {
   isRepentogon,
 } from "isaacscript-common";
 import { challengeFilters, isCustomChallenge } from "../../challenges";
-import { rollNearbyTreasure, shouldMoveTreasure } from "../../classicStart";
+import {
+  rollNearbyTreasure,
+  shouldMoveTreasure,
+  treasureDenominator,
+} from "../../classicStart";
 import { LOG_HEADER, MOD_NAME } from "../../constants";
 import { LoadingScreen } from "../../loadingScreen";
 import { gameLanguage, translate } from "../../localization";
@@ -37,8 +41,8 @@ import {
 } from "../../modConfigMenu";
 import { hasTreasureEntrance, moveTreasure } from "../../moveTreasure";
 import {
+  INITIAL_SEARCH_MS,
   MAX_RESEEDS,
-  QUICK_MS,
   applyCurse,
   canFitAnotherReroll,
   canReseed,
@@ -47,7 +51,6 @@ import {
   inputSlot,
   matchesCurse,
   matchesRooms,
-  randomizeTreasure,
   selectedCurse,
   wantsToStop,
   withoutLabyrinth,
@@ -106,10 +109,9 @@ interface Search {
   readonly curses: number | undefined;
   readonly direct: number | undefined;
   readonly xlUnavailable?: boolean;
-  readonly extended: boolean;
   readonly showProgress: boolean;
   readonly allowEden: boolean;
-  readonly classic: boolean;
+  readonly denominator: number | undefined;
   readonly wantNearby: boolean | undefined;
   readonly retryingPlacement: boolean;
   readonly naturalStart: boolean;
@@ -190,7 +192,7 @@ export class StartNewRun extends ModFeature {
         game.GetSeeds().GetStartSeed(),
       );
       Isaac.DebugString(
-        `${LOG_HEADER} XL unavailable. Isaac skipped curse generation.`,
+        `${LOG_HEADER} XL unavailable. The game skipped curse generation.`,
       );
       // Lua drops nil values from table constructors. Assign both fields directly so the XL-only
       // fallback clears the old filters on this search.
@@ -210,11 +212,13 @@ export class StartNewRun extends ModFeature {
     const pending = actual === 0 && deferCurse(search);
     let cursesOK = pending || matchesCurse(search.curses, actual);
     const moving =
-      search.classic && shouldMoveTreasure(placement, xl, search.wantNearby);
+      config.enableRoomSwaps &&
+      search.denominator !== undefined &&
+      shouldMoveTreasure(placement, xl, search.denominator, search.wantNearby);
     const neighbors =
       cursesOK &&
       (moving || search.wantNearby !== undefined || search.rooms.size > 0)
-        ? adjacentTypes()
+        ? adjacentTypes(search.rooms)
         : [];
     let roomsOK = matchesRooms(
       search.rooms,
@@ -222,8 +226,9 @@ export class StartNewRun extends ModFeature {
       moving ? RoomType.TREASURE : undefined,
     );
     let moved = false;
-    // Original Repentance preserves natural starts whenever a filter already matches.
+    // Without classic placement, only trade for an explicitly requested room.
     const trade =
+      config.enableRoomSwaps &&
       (search.naturalStart || (xl && search.challenge === Challenge.NULL)) &&
       !roomsOK;
     const treasureNearby = neighbors.includes(RoomType.TREASURE);
@@ -236,6 +241,10 @@ export class StartNewRun extends ModFeature {
         moved = moveTreasure(search.rooms);
         roomsOK = moved;
       }
+    }
+    // A failed swap leaves the original treasure door as a valid mixed-room match.
+    if (moving && treasureNearby && search.rooms.has(RoomType.TREASURE)) {
+      roomsOK = true;
     }
     if (roomsOK && pending && search.direct !== undefined) {
       if (!hasBlackCandle()) {
@@ -257,8 +266,6 @@ export class StartNewRun extends ModFeature {
         (pending && roomsOK),
       unchanged,
       attempts: search.attempts,
-      elapsed,
-      extended: search.extended,
     });
     if (result === "continue") {
       const next = {
@@ -293,7 +300,7 @@ export class StartNewRun extends ModFeature {
       const reasons = {
         conflict: "Curse blocked",
         unchanged: "Floor unchanged",
-        limit: search.extended ? "Reroll limit reached" : "Quick search ended",
+        limit: "Reroll limit reached",
       };
       recordSearch(search, reasons[result], moved);
       const missing = cursesOK
@@ -344,17 +351,24 @@ export class StartNewRun extends ModFeature {
     const plus = isRepentancePlus();
     const lockedPlanetarium =
       config.enablePlanetariumRoomType && !planetariumsAvailable();
+    // Count usable choices. A locked Planetarium cannot substitute for treasure.
     let rooms = selectedRooms(character, lockedPlanetarium);
-    const classic =
-      plus &&
-      !(lockedPlanetarium && rooms.size === 0) &&
-      (challenge === Challenge.NULL || optedIn) &&
-      randomizeTreasure(rooms, RoomType.TREASURE);
+    const classic = treasureDenominator(
+      plus,
+      game.Difficulty === Difficulty.HARD,
+      config,
+      rooms.size === 1 && rooms.has(RoomType.TREASURE),
+    );
+    const denominator =
+      (optedIn || challenge === Challenge.NULL) &&
+      !(lockedPlanetarium && rooms.size === 0)
+        ? classic
+        : undefined;
     const choices = CURSE_OPTIONS.filter(([key]) => config[key]).map(
       (option) => option[2],
     );
     let curses = curseFilter(config.enableLevelCurses, choices);
-    if (!classic && curses === undefined && rooms.size === 0) {
+    if (denominator === undefined && curses === undefined && rooms.size === 0) {
       return;
     }
     let allowDirect = true;
@@ -381,29 +395,28 @@ export class StartNewRun extends ModFeature {
       rooms,
       curses,
       direct,
-      // Avoid running down the clock in SPEED!
-      extended: config.extendedSearch && challenge !== Challenge.SPEED,
       showProgress: config.showSearchText,
       allowEden: plus,
-      classic,
+      denominator,
+      // Keep the target across all room and curse retries.
       wantNearby:
-        classic && challenge === Challenge.NULL && rooms.size === 0
-          ? rollNearbyTreasure(game.GetLevel().GetDungeonPlacementSeed())
+        denominator !== undefined &&
+        challenge === Challenge.NULL &&
+        rooms.size === 0
+          ? rollNearbyTreasure(
+              game.GetLevel().GetDungeonPlacementSeed(),
+              denominator,
+            )
           : undefined,
       retryingPlacement: false,
-      naturalStart: !plus && challenge === Challenge.NULL,
+      naturalStart: denominator === undefined && challenge === Challenge.NULL,
       attempts: 0,
     });
-    while (search !== undefined && Isaac.GetTime() - start < QUICK_MS) {
+    while (
+      search !== undefined &&
+      Isaac.GetTime() - start < INITIAL_SEARCH_MS
+    ) {
       search = this.reroll(search);
-    }
-    if (search !== undefined && !search.extended) {
-      recordSearch(search, "Quick search ended");
-      this.showNotice(
-        search,
-        translate("Quick search ended. Keeping this floor."),
-      );
-      return;
     }
     this.search = search;
     if (search !== undefined) {
@@ -626,7 +639,9 @@ function recordSearch(search: Search, outcome: string, moved = false) {
   lastSearch.outcome = outcome;
   lastSearch.room = search.rooms.size === 0 ? "Any" : "No match";
   if (outcome === "Matched" && search.rooms.size > 0) {
-    const match = adjacentTypes().find((type) => search.rooms.has(type));
+    const match = adjacentTypes(search.rooms).find((type) =>
+      search.rooms.has(type),
+    );
     if (match !== undefined) {
       lastSearch.room = roomLabel(match);
     }
@@ -811,7 +826,7 @@ function playerTookControl(): boolean {
   return false;
 }
 
-function adjacentTypes(): readonly RoomType[] {
+function adjacentTypes(requested: ReadonlySet<number>): readonly RoomType[] {
   const level = game.GetLevel();
   const types: RoomType[] = [];
   // Grid adjacency includes hidden secret rooms, unlike checking visible doors.
@@ -819,9 +834,19 @@ function adjacentTypes(): readonly RoomType[] {
     level.GetStartingRoomIndex(),
   )) {
     const data = level.GetRoomByIdx(index).Data;
-    if (data !== undefined) {
-      types.push(data.Type);
+    if (data === undefined) {
+      continue;
     }
+    // XL can have two treasures. One usable starting door is enough.
+    if (
+      data.Type === RoomType.TREASURE &&
+      requested.has(RoomType.TREASURE) &&
+      isRepentancePlus() &&
+      !hasTreasureEntrance()
+    ) {
+      continue;
+    }
+    types.push(data.Type);
   }
   return types;
 }

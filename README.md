@@ -10,7 +10,7 @@ Treasure Room Start is a mod for [_The Binding of Isaac: Repentance_](https://st
 
 - Start next to a room of your choice (Treasure Room, Planetarium, Library, Shop, etc.).
 - Pick a starting curse, or disable curses on the first floor.
-- If you miss the old random starts, turn off all the room types on Repentance+. You'll still get a Treasure Room next door every now and then.
+- By default, TRS rerolls the floor without moving rooms. For faster searches, turn on **TR Start → Settings → Allow Room Swaps**.
 - Automatic rerolls preserve your win streak. Holding **R** to restart a run still resets it.
 - Now supports French, German, Japanese, Korean, Russian, Simplified Chinese and Spanish in addition to English.
 
@@ -22,7 +22,7 @@ I recommend subscribing to [Mod Config Menu - Impure](https://steamcommunity.com
 
 ### Room choices and random starts
 
-By default, only Treasure Rooms are enabled and Isaac picks the curses as usual. If you're looking for a Planetarium, make sure you turn Treasure Rooms off. Otherwise, the Treasure Room next door is enough to end the search.
+By default, TRS looks for a Treasure Room next door and leaves curses to the game. If you enable only **Treasure Rooms**, TRS looks for a treasure door even on XL floors. If you enable several room types, **any one of them counts**. For a Planetarium start, turn off **Treasure Rooms** and leave only **Planetariums** on.
 
 For example, to start on an XL floor next to either a Shop or a Library, enable just those two room types and select **Curse of the Labyrinth**.
 
@@ -31,10 +31,12 @@ For example, to start on an XL floor next to either a Shop or a Library, enable 
 | Planetarium nearby     | Unlock Planetariums, then make **Planetariums** your only room choice.            |
 | Shop nearby, no curse  | Select only **Shops** and turn on **Disable Starting Curses**.                    |
 | XL floor               | Select only **Curse of the Labyrinth** and leave **Disable Starting Curses** off. |
-| No room preference     | Turn off all room choices. Your curse settings still apply.                       |
-| Isaac's standard start | Turn off **Enable TRS**. TRS keeps your preferences.                              |
+| Original treasure odds | On Repentance+, enable **Allow Room Swaps** and **Use Original Treasure Odds**.   |
+| Standard start         | Turn off **Enable TRS**. TRS keeps your preferences.                              |
 
-With all room choices off on Repentance+, each run has a one-in-four chance to request treasure nearby. TRS keeps that decision and the starting curse while looking for a safe layout. On XL it looks for a natural layout without moving either Treasure Room. If you select another room and it already appears nearby, TRS keeps that match even if treasure can't move.
+**Use Original Treasure Odds** appears only on Repentance+ and requires **Allow Room Swaps**. It has no effect when **Treasure Rooms** is your only room choice, even on XL. With all room choices off, it targets treasure next door on **1/3 of Normal runs** and **1/6 of Hard runs**. With several rooms selected, any of them can still count as a match.
+
+To filter by curses alone, clear all room choices and leave **Use Original Treasure Odds** off. A Treasure Room can still appear next door, especially on Repentance+.
 
 | Planetarium selected in Rooms                                                                                         | Search for a curse-free Planetarium start                                                                                            |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |

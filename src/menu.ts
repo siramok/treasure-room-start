@@ -26,8 +26,10 @@ class Config {
 
   enableChallenges = true;
   enableModdedCharacters = true;
-  extendedSearch = true;
   showSearchText = false;
+  // Ignore the previous test build's saved default. Swapping requires an explicit opt-in.
+  enableRoomSwaps = false;
+  classicTreasureOdds = false;
 }
 
 export const saved = {
@@ -119,6 +121,7 @@ export function buildMenu(
   save: () => void,
   legacy?: LegacyOptions,
   planetariumsAvailable?: () => boolean,
+  plus = false,
 ): (() => void) | undefined {
   const menu = ModConfigMenu;
   if (menu === undefined || !hasMenuMethods(menu)) {
@@ -159,10 +162,23 @@ export function buildMenu(
     const disableCurses = key === "enableLevelCurses";
     const individualCurse = page === "Curses" && !disableCurses;
     const planetarium = key === "enablePlanetariumRoomType";
-    const available = planetarium
-      ? (planetariumsAvailable ?? (() => true))
-      : () => config.enableLevelCurses;
-    const currentSetting = () => (disableCurses ? !config[key] : config[key]);
+    const classic = key === "classicTreasureOdds";
+    const dependent = individualCurse || planetarium || classic;
+    const available = () => {
+      if (classic) {
+        return config.enableRoomSwaps;
+      }
+      if (planetarium) {
+        return planetariumsAvailable?.() ?? true;
+      }
+      return !individualCurse || config.enableLevelCurses;
+    };
+    const currentSetting = () => {
+      if (classic && !available()) {
+        return false;
+      }
+      return disableCurses ? !config[key] : config[key];
+    };
     const setting: ModConfigMenuSetting & {
       NoCursorHere: boolean;
       available: () => boolean;
@@ -185,7 +201,7 @@ export function buildMenu(
         if (
           typeof value !== "boolean" ||
           currentSetting() === value ||
-          ((individualCurse || planetarium) && !available())
+          !available()
         ) {
           return;
         }
@@ -193,28 +209,47 @@ export function buildMenu(
         config[key] = disableCurses ? !value : value;
         confirmUntil = 0;
         restoredUntil = 0;
-        if (disableCurses) {
+        if (disableCurses || key === "enableRoomSwaps") {
           updateSettings();
         }
         save();
       },
       Info: menuInfo(info),
     };
-    if (individualCurse || planetarium) {
+    if (dependent) {
       dependentSettings.push(setting);
     }
     menu.AddSetting(MCM_NAME, translate(page), setting);
   };
 
+  const roomsTab = translate("Rooms");
+  const rule = translate("You can start next to any room you select.");
+  if (typeof menu.UpdateSubcategory === "function") {
+    menu.UpdateSubcategory(MCM_NAME, roomsTab, {
+      Name: roomsTab,
+      Info: rule,
+    });
+  } else {
+    // Older menus without tab help can display a single, non-selectable line.
+    menu.AddText(MCM_NAME, roomsTab, rule);
+  }
+
+  const roomHelp: Partial<Record<RoomOption[0], string>> = {
+    enableTreasureRoomType: "On XL, one treasure door is enough.",
+    enablePlanetariumRoomType: "Very rare. Must be unlocked.",
+    enableShopRoomType:
+      legacy === undefined
+        ? "First-floor Shops are usually unlocked."
+        : "The Shop door takes one key.",
+    enableSecretRoomType: "The entrance stays hidden.",
+    enableLibraryRoomType: "The Library door takes one key.",
+    enableBedroomRoomType: "Clean and dirty Bedrooms both count.",
+    enableDiceRoomType: "The door takes two keys.",
+  };
   const availableRooms = legacy?.rooms ?? ROOM_OPTIONS;
   for (const [key, label] of availableRooms) {
-    const info = ["Any enabled room can match.", "All off skips room rerolls."];
-    if (key === "enableTreasureRoomType") {
-      info.push("When off, treasure can still appear.");
-    } else if (key === "enablePlanetariumRoomType") {
-      info.push("Very rare. Must be unlocked.");
-    }
-    toggle("Rooms", key, label, ...info);
+    const hint = roomHelp[key];
+    toggle("Rooms", key, label, ...(hint === undefined ? [] : [hint]));
   }
 
   toggle(
@@ -249,13 +284,6 @@ export function buildMenu(
   );
   toggle(
     "Settings",
-    "extendedSearch",
-    "Keep Searching",
-    "Allow up to 1,000 tries for rare starts.",
-    "Turn off for a quick search only.",
-  );
-  toggle(
-    "Settings",
     "showSearchText",
     "Show Search Text",
     "Show progress after one second.",
@@ -264,11 +292,27 @@ export function buildMenu(
   );
   toggle(
     "Settings",
+    "enableRoomSwaps",
+    "Allow Room Swaps",
+    "Turn on to swap rooms for a faster start.",
+    "Leave off to keep the floor layout.",
+  );
+  if (plus) {
+    toggle(
+      "Settings",
+      "classicTreasureOdds",
+      "Use Original Treasure Odds",
+      "Start next to treasure less often.",
+      "1 in 3 on Normal, 1 in 6 on Hard.",
+      "No effect with only treasure selected.",
+    );
+  }
+  toggle(
+    "Settings",
     "enableChallenges",
     "Challenges",
     "Search compatible built-in challenges",
     ...(legacy === undefined ? ["and custom challenges that opt in."] : []),
-    "SPEED! only uses the quick search.",
   );
   toggle(
     "Settings",

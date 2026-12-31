@@ -17,8 +17,8 @@ import {
   canFitAnotherReroll,
   checkFloor,
   curseFilter,
+  INITIAL_SEARCH_MS,
   matchesCurse,
-  QUICK_MS,
   selectedCurse,
 } from "./quickStart";
 import { relocateTreasure } from "./relocate";
@@ -47,7 +47,6 @@ class Search {
   readonly curses: number | undefined;
   readonly direct: number | undefined;
   readonly challenge: Challenge;
-  readonly extended: boolean;
   readonly showProgress = config.showSearchText;
 
   attempts = 0;
@@ -62,13 +61,11 @@ class Search {
     curses: number | undefined,
     direct: number | undefined,
     challenge: Challenge,
-    extended: boolean,
   ) {
     this.rooms = rooms;
     this.curses = curses;
     this.direct = direct;
     this.challenge = challenge;
-    this.extended = extended;
   }
 }
 
@@ -194,13 +191,7 @@ function begin(game: Game): Search | undefined {
     canSetCurse && filters.allowDirect
       ? selectedCurse(filters.curses, choices, game.GetSeeds().GetStartSeed())
       : undefined;
-  return new Search(
-    filters.rooms,
-    filters.curses,
-    direct,
-    challenge,
-    config.extendedSearch && challenge !== Challenge.SPEED,
-  );
+  return new Search(filters.rooms, filters.curses, direct, challenge);
 }
 
 function finish(s: Search, outcome: string, room = "No match", moved = false) {
@@ -231,6 +222,7 @@ function complete(s: Search, generated = false): boolean {
   // Afterbirth+ can reuse a placement seed across different generated floors.
   const unchanged = s.attempts > 0 && !generated && placement === s.placement;
   const moved =
+    config.enableRoomSwaps &&
     cursesOK &&
     room === undefined &&
     !unchanged &&
@@ -246,8 +238,6 @@ function complete(s: Search, generated = false): boolean {
     forced: s.attempts > 0 && s.direct !== undefined,
     unchanged,
     attempts: s.attempts,
-    elapsed: Isaac.GetTime() - s.start,
-    extended: s.extended,
   });
   s.placement = placement;
   if (result === "continue") {
@@ -257,7 +247,7 @@ function complete(s: Search, generated = false): boolean {
     matched: "Matched",
     conflict: "Curse blocked",
     unchanged: "Floor unchanged",
-    limit: s.extended ? "Reroll limit reached" : "Quick search ended",
+    limit: "Reroll limit reached",
   } as const;
   finish(s, outcomes[result], room, moved);
   return true;
@@ -349,7 +339,7 @@ export function initAfterbirth(): void {
       if (
         s.ready
           ? !canFitAnotherReroll(count, now - start, now - before)
-          : now - s.start >= QUICK_MS
+          : now - s.start >= INITIAL_SEARCH_MS
       ) {
         active = s;
         hold();

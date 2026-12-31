@@ -74,7 +74,8 @@ return function(ctx)
                 local data = g:GetLevel():GetRoomByIdx(j).Data
                 if data then
                     if mask & (1 << (slot-1)) == 0 then return false end
-                    if data.Type == 7 or data.Type == 8 or data.Type == 29 then
+                    if data.Type == 8 or data.Type == 29 then return false end
+                    if data.Type == 7 then
                         if secret then return false end
                     else
                         if (j == start) ~= source or data.Type ~= 1 or data.Shape ~= 1 then
@@ -91,9 +92,10 @@ return function(ctx)
     local function inspect()
         local l = g:GetLevel()
         local start = l:GetStartingRoomIndex()
-        local near, eligible, treasure, count = {}, {}, nil, 0
+        local near, eligible, treasure, count, ultra = {}, {}, nil, 0, nil
         ctx.each(function(d)
             if d.Data.Type == 4 then count = count + 1 end
+            if d.Data.Type == 29 then ultra=d.SafeGridIndex end
             local delta = math.abs(d.SafeGridIndex - start)
             if delta == 1 or delta == 13 then
                 near[d.Data.Type] = d.SafeGridIndex
@@ -101,7 +103,10 @@ return function(ctx)
             end
         end)
         if count ~= 1 or not treasure or treasure.Data.Shape ~= 1 then return near end
+        local i=treasure.SafeGridIndex
+        local close=ultra and math.abs(i%13-ultra%13)+math.abs(i//13-ultra//13)==2
         ctx.each(function(d)
+            if close and (d.Data.Type==7 or d.Data.Type==10) then return end
             if d.Data.Shape == 1 and d.VisitedCount == 0 and d.Flags & 3088 == 0
                 and not d.SacrificeDone and d.ShopItemIdx == treasure.ShopItemIdx
                 and d.ShopItemDiscountIdx == treasure.ShopItemDiscountIdx

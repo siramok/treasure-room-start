@@ -4,12 +4,18 @@
 local report, json = Isaac.DebugString, require("json")
 local opts, menu, callbacks, storage = {}, {}, {}, nil
 local function Vector(x,y) return {X=x,Y=y} end
-local function Color() return {} end
+local function Color(r,g,b,a,ro,go,bo)
+    assert(r==0 and g==0 and b==0 and a==1 and ro==0 and go==0 and bo==0)
+    return {}
+end
 local Sprite = setmetatable({}, {__class={}, __call=function()
     return {Load=function(_,path) assert(path=="gfx/ui/loading.anm2") end,
         IsLoaded=function() return true end, GetDefaultAnimation=function() return "Loading" end,
         SetFrame=function(_,name,frame) assert(name=="Loading" and frame==0) end,
-        Render=function() opts.covered=true end}
+        Render=function(_,pos,top,bottom)
+            assert(pos and top and bottom)
+            opts.covered=true
+        end}
 end})
 local Options = nil
 local _G = {
@@ -32,6 +38,7 @@ local function call(id, ...)
     end
     return result
 end
+local roomHeading
 local ModConfigMenu = {
     IsVisible=false,
     AddSetting=function(_,tab,row)
@@ -39,7 +46,9 @@ local ModConfigMenu = {
         table.insert(menu[tab],row)
     end,
     RemoveCategory=function() menu={} end,
-    AddText=function() end
+    AddText=function(_,tab,text)
+        if tab=="Rooms" then roomHeading=text end
+    end
 }
 local function setting(tab,label)
     for _,row in ipairs(menu[tab] or {}) do
@@ -63,7 +72,9 @@ local level = {
         return {Data={Type=found and (opts.kind or 4) or 1}}
     end,
     GetRooms=function()
-        local list={83,84,85,86}
+        local list={}
+        for index in pairs(opts.layout) do list[#list+1]=index end
+        table.sort(list)
         return {Size=#list,Get=function(_,i) return opts.layout[list[i+1]] end}
     end,
     UpdateVisibility=function() opts.updated=true end
@@ -155,8 +166,13 @@ local function tests()
         start({after=0})
         assert(result("Matched",0).room=="Treasure")
         assert(#menu.Rooms==9 and not setting("Rooms","Planetariums"))
+        assert(roomHeading=="You can start next to any room you select.")
+        assert(setting("Rooms","Shops").Info[1]=="The Shop door takes one key.")
+        assert(#setting("Rooms","Curse Rooms").Info==0)
         assert(setting("Rooms","Treasure Rooms").CurrentSetting())
+        assert(not setting("Settings","Use Original Treasure Odds"))
         assert(not setting("Settings","Show Search Text").CurrentSetting())
+        assert(not setting("Settings","Allow Room Swaps").CurrentSetting())
     end)
     check("continue",function()
         local prior=storage
@@ -207,9 +223,11 @@ local function tests()
         start({same=true,regenerated=true,after=3})
         result("Matched",3)
     end)
-    check("quick limit",function()
-        start({ms=50},{extendedSearch=false})
-        result("Quick search ended",3)
+    check("obsolete quick-only preference",function()
+        start({ms=50,after=5},{extendedSearch=false})
+        assert(opts.count==3)
+        for i=1,3 do call(1) end
+        result("Matched",5)
     end)
     check("extended limit",function()
         start({})
@@ -218,7 +236,7 @@ local function tests()
         result("Reroll limit reached",1000)
     end)
     check("hidden search",function()
-        start({ms=50,after=26},{extendedSearch=true})
+        start({ms=50,after=26})
         for i=1,18 do call(1); call(2) end
         assert(opts.covered and not opts.drawn and not opts.readInput)
         ModConfigMenu.IsVisible=true
@@ -231,7 +249,7 @@ local function tests()
     end)
     check("restart and old progress preference",function()
         call(17,false)
-        start({ms=50,after=5},{extendedSearch=true,showSearchProgress=true})
+        start({ms=50,after=5},{showSearchProgress=true})
         assert(not setting("Settings","Show Search Text").CurrentSetting())
         call(2)
         assert(opts.covered and not opts.faded)
@@ -243,7 +261,7 @@ local function tests()
         call(2)
         assert(not opts.covered and not opts.faded)
         call(17,true)
-        start({ms=50,after=4},{extendedSearch=true})
+        start({ms=50,after=4})
         call(2); call(1)
         assert(opts.covered and opts.faded)
     end)
@@ -301,12 +319,12 @@ local function tests()
         return {same=true,door=door,layout={
             [83]=descriptor(83,4),[84]=descriptor(84,1),[85]=descriptor(85,1),[86]=descriptor(86,t)}}
     end
-    local shop={enableTreasureRoomType=false,enableShopRoomType=true}
+    local shop={enableTreasureRoomType=false,enableShopRoomType=true,enableRoomSwaps=true}
     check("AB+ relocation and Continue",function()
         for t,key in pairs({[2]="Shop",[6]="Miniboss",[7]="Secret",[10]="Curse",[12]="Library",
                             [13]="Sacrifice",[18]="Bedroom",[19]="Bedroom",[21]="Dice"}) do
             local f=fixture(t)
-            start(f,{enableTreasureRoomType=false,["enable"..key.."RoomType"]=true})
+            start(f,{enableRoomSwaps=true,enableTreasureRoomType=false,["enable"..key.."RoomType"]=true})
             local r=json.decode(storage).trsLegacy.lastSearch
             assert(f.updated and r.moved and r.outcome=="Matched" and r.attempts==0)
             local near,far=f.layout[83],f.layout[86]
@@ -324,6 +342,17 @@ local function tests()
         end
     end)
     check("AB+ relocation guards",function()
+        for _,t in ipairs({7,10}) do
+            local protected=fixture(t)
+            protected.layout[57]={SafeGridIndex=57,Data={Type=29}}
+            start(protected,{enableRoomSwaps=true,enableTreasureRoomType=false,enableSecretRoomType=true,enableCurseRoomType=true})
+            assert(not protected.updated and protected.layout[83].Data.Type==4)
+        end
+        local noSwap=fixture(2)
+        -- An earlier test build saved its implicit default with this obsolete key.
+        start(noSwap,{enableTreasureRoomType=false,enableShopRoomType=true,allowRoomSwaps=true})
+        assert(not noSwap.updated and noSwap.count>0 and noSwap.layout[83].Data.Type==4)
+        assert(not setting("Settings","Allow Room Swaps").CurrentSetting())
         for _,change in ipairs({
             function(f) f.layout[86].SurpriseMiniboss=true end,
             function(f) f.layout[83].SurpriseMiniboss=nil end,
@@ -334,6 +363,8 @@ local function tests()
             function(f) f.layout[86].SacrificeDone=true end,
             function(f) f.door.locked=true end,
             function(f) f.layout[87]=f.layout[85] end,
+            function(f) f.layout[87]={SafeGridIndex=87,Data={Type=8}} end,
+            function(f) f.layout[82]={SafeGridIndex=82,Data={Type=8}} end,
             function(f) f.curses=2 end,
             function(f) f.challenge=1 end,
         }) do
@@ -344,11 +375,11 @@ local function tests()
         end
         local f=fixture(2)
         f.layout[85].Data.Type=10
-        start(f,{enableTreasureRoomType=false,enableShopRoomType=true,enableCurseRoomType=true})
+        start(f,{enableRoomSwaps=true,enableTreasureRoomType=false,enableShopRoomType=true,enableCurseRoomType=true})
         assert(result("Matched",0).room=="Curse Room" and not f.updated)
         f=fixture(2)
         f.curses=1
-        start(f,{enableTreasureRoomType=false,enableShopRoomType=true,enableLevelCurses=false})
+        start(f,{enableRoomSwaps=true,enableTreasureRoomType=false,enableShopRoomType=true,enableLevelCurses=false})
         assert(not f.updated and f.count==1)
     end)
     check("AB+ ordinary dead ends",function()
@@ -361,7 +392,7 @@ local function tests()
             elseif block=="miniboss" then f.layout[83].SurpriseMiniboss=true
             elseif block=="missing" then f.layout[83].SurpriseMiniboss=nil
             elseif block=="mask" then f.layout[86].Data.Doors=0 end
-            start(f)
+            start(f,{enableRoomSwaps=true})
             if block=="none" then
                 assert(f.updated and f.layout[83].Data.Type==4 and f.layout[86].Data.Type==1)
                 assert(f.door.TargetRoomType==4 and not f.door.locked and f.count==0)

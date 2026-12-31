@@ -179,6 +179,8 @@ local function smoke()
     log("MCM levels=" .. levels .. " " .. rows)
     if TRS_PHASE == "start" then
         assert(not enabled("Show Search Text"), "Old saves should default to quiet searches")
+        assert(not enabled("Allow Room Swaps"), "Old saves must opt in to swaps")
+        assert(results[4]() == "Room relocated: No", "Moved a room before opt-in")
         assert(not continued and enabled("Enable TRS") and enabled("Shops")
             and enabled("Disable Starting Curses"), "Older preferences did not migrate")
         assert(results[1]() == "Matched" and results[2]() == "Room: Shop", "Wrong room")
@@ -186,12 +188,25 @@ local function smoke()
         assert(results[5]() == "Rerolls: " .. (levels-1), "Unexpected level count")
         log("RESULT " .. rows)
         toggle("Show Search Text", true)
+        toggle("Allow Room Swaps", true)
+        if TRS_EDITION=="plus" then
+            assert(not enabled("Use Original Treasure Odds"),"old saves must opt in")
+            toggle("Use Original Treasure Odds",true)
+        end
+        toggle("Allow Room Swaps", false)
         toggle("Enable TRS", false)
         assert(enabled("Shops") and enabled("Disable Starting Curses") and rows == result())
         leave("SAVE")
     elseif starts == 1 then
         assert(continued and levels == 0 and not enabled("Enable TRS"))
         assert(enabled("Show Search Text"), "Lost progress preference across relaunch")
+        assert(not enabled("Allow Room Swaps"), "Lost reroll-only preference across relaunch")
+        if TRS_EDITION=="plus" then
+            assert(options["Use Original Treasure Odds"].NoCursorHere and not enabled("Use Original Treasure Odds"))
+            toggle("Allow Room Swaps",true)
+            assert(enabled("Use Original Treasure Odds"),"lost saved placement preference")
+            toggle("Use Original Treasure Odds",false)
+        end
         prior = rows
         log("RESULT " .. rows)
         leave("RETRY")
@@ -219,8 +234,14 @@ local function smoke()
         reset.OnSelect()
         assert(not enabled("Enable TRS") and enabled("Bedrooms"))
         reset.OnSelect()
-        assert(enabled("Enable TRS") and enabled("Treasure Rooms") and not enabled("Bedrooms"))
+        assert(enabled("Enable TRS") and not enabled("Bedrooms"))
+        if TRS_EDITION=="plus" then
+            assert(not options["Treasure Rooms"].NoCursorHere and not enabled("Use Original Treasure Odds"))
+        else
+            assert(enabled("Treasure Rooms") and not options["Use Original Treasure Odds"])
+        end
         assert(not enabled("Show Search Text"), "Restore Defaults left progress enabled")
+        assert(not enabled("Allow Room Swaps"), "Restore Defaults left swaps enabled")
         assert(result() == prior)
         finish()
     end

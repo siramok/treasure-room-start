@@ -95,6 +95,7 @@ return function(ctx)
         local level = g:GetLevel()
         local isAB = TRS_EDITION == "abp"
         if phase == "fresh" and not configured then
+            assert(not options["Keep Searching"],"Obsolete time limit toggle")
             capabilities()
             checkFonts()
             log("DLC rooms="..roomCount.." curses="..curseCount.." languageSelector="..tostring(options.Language ~= nil))
@@ -102,12 +103,30 @@ return function(ctx)
             assert(curseCount == 7)
             toggle("Enable TRS",false)
             toggle("Enable TRS",true)
+            assert(not options["Allow Room Swaps"].CurrentSetting(),"Swaps must start off")
+            local treasure=assert(options["Treasure Rooms"])
+            local classic=options["Use Original Treasure Odds"]
+            assert(not treasure.NoCursorHere and treasure.CurrentSetting())
+            if TRS_EDITION=="plus" then
+                assert(treasure.Type==menu.OptionType.BOOLEAN and treasure.Info)
+                assert(classic and not classic.CurrentSetting() and classic.NoCursorHere)
+                local entrance=false
+                ctx.doors(function(d)
+                    if d.TargetRoomType==4 and not d:IsLocked() and not d:IsBusted() then entrance=true end
+                end)
+                assert(entrance,"Default start is missing a usable Treasure Room door")
+            else
+                assert(not classic)
+            end
             toggle("Treasure Rooms",false)
+            -- Exercise opt-in and persistence across Continue and a full relaunch.
+            toggle("Allow Room Swaps",true)
             toggle("Shops",true)
             toggle("Disable Starting Curses",true)
             configured = true
             return exit("RETRY")
         end
+        assert(options["Allow Room Swaps"].CurrentSetting(),"Lost saved opt-in")
         assert(options.Shops.CurrentSetting() and not options["Treasure Rooms"].CurrentSetting())
         assert(options["Disable Starting Curses"].CurrentSetting())
         local shop

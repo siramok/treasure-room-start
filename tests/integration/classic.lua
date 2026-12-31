@@ -5,6 +5,7 @@ return function(ctx)
     local g, c = ctx.game, api.config
     local n, moves, retries, shops, levels = 0,0,0,0,0
     local delay, current, seen = 10, nil, {}
+    local byTreasure, byShop, stagedShop, retriedTreasure = 0,0,0,0
     local totals, moved = {0,0,0}, {0,0,0}
     local function near(t)
         local found = false
@@ -64,14 +65,151 @@ return function(ctx)
         end
         TRS_SAMPLE, current = nil,nil
     end
+    -- Check both filters on the same ordinary floors with the odds option on.
+    -- First require treasure, then allow either treasure or a Shop.
+    local pairsChecked, movedToShop, keptTreasure, moveRolls=0,0,0,0
+    local function compareChoices(seed,move)
+        local ids=treasures()
+        c.enableTreasureRoomType,c.enableShopRoomType=true,false
+        c.enableLevelCurses=true
+        levels,TRS_SAMPLE=0,true
+        api.result.outcome=""
+        TRS_TEST_RUN:postGameStarted(false)
+        assert(not TRS_TEST_RUN.search and levels==0 and api.result.outcome=="Matched")
+        assert(not api.result.moved and near(4) and ids==treasures(),"Moved the only requested room")
+        c.enableShopRoomType=true
+        api.result.outcome=""
+        TRS_TEST_RUN:postGameStarted(false)
+        assert(not TRS_TEST_RUN.search and levels==0 and api.result.outcome=="Matched")
+        assert(g:GetLevel():GetDungeonPlacementSeed()==seed)
+        assert(near(4) or near(2),"Mixed selection lost both matches")
+        if move then moveRolls=moveRolls+1 end
+        if api.result.moved then
+            assert(move and near(2) and not near(4))
+            movedToShop=movedToShop+1
+        else
+            assert(near(4) and ids==treasures())
+            if move then keptTreasure=keptTreasure+1 end
+        end
+        TRS_SAMPLE=nil
+        pairsChecked=pairsChecked+1
+        if pairsChecked==80 then
+            ctx.log(("SAMPLE paired=%d treasureMoved=0 mixedRolls=%d mixedMoved=%d mixedKept=%d"):format(
+                pairsChecked,moveRolls,movedToShop,keptTreasure))
+            assert(movedToShop>0 and keptTreasure>0 and moveRolls<pairsChecked)
+        end
+    end
+    local function rerollOnly()
+        c.enableRoomSwaps=false
+        c.enableShopRoomType=false
+        c.enableLevelCurses=true
+        c.enableLevelCurseBlind=false
+        c.enableLevelCurseLabyrinth=false
+        -- All room toggles off and no curse filter must leave the floor alone.
+        c.enableTreasureRoomType=false
+        local initial=g:GetLevel():GetDungeonPlacementSeed()
+        levels,TRS_SAMPLE=0,true
+        api.result.outcome=""
+        TRS_TEST_RUN:postGameStarted(false)
+        assert(not TRS_TEST_RUN.search and api.result.outcome=="" and levels==0)
+        assert(initial==g:GetLevel():GetDungeonPlacementSeed())
+        TRS_SAMPLE=nil
+        -- Treasure is now a normal choice, even with the old odds saved.
+        c.enableTreasureRoomType=true
+        for i=1,100 do
+            if near(4) then break end
+            Isaac.ExecuteCommand("reseed")
+        end
+        assert(near(4))
+        local seed=g:GetLevel():GetDungeonPlacementSeed()
+        local ids=treasures()
+        levels,TRS_SAMPLE=0,true
+        api.result.outcome=""
+        TRS_TEST_RUN:postGameStarted(false)
+        assert(not TRS_TEST_RUN.search and api.result.outcome=="Matched" and levels==0 and not api.result.moved)
+        assert(seed==g:GetLevel():GetDungeonPlacementSeed() and ids==treasures())
+        c.enableShopRoomType=true
+        api.result.outcome=""
+        TRS_TEST_RUN:postGameStarted(false)
+        assert(not TRS_TEST_RUN.search and api.result.outcome=="Matched" and levels==0)
+        c.enableTreasureRoomType=false
+        current={rerollOnly=true}
+        TRS_TEST_RUN:postGameStarted(false)
+    end
+    -- Reuse the just-verified XL layout. Accept either door first, then require
+    -- a reachable Treasure Room on this very same floor with Shops turned off.
+    local function testXLChoices()
+        local treasure, shop=near(4),near(2)
+        local seed=g:GetLevel():GetDungeonPlacementSeed()
+        current={choices=true,original=treasures(),hadDoor=treasure}
+        levels,TRS_SAMPLE=0,true
+        c.enableTreasureRoomType=true
+        c.enableRoomSwaps=n%2==0
+        assert(c.classicTreasureOdds and c.enableLevelCurseLabyrinth)
+        if treasure or shop then
+            c.enableShopRoomType=true
+            api.result.outcome=""
+            TRS_TEST_RUN:postGameStarted(false)
+            assert(not TRS_TEST_RUN.search and api.result.outcome=="Matched" and levels==0)
+            assert(seed==g:GetLevel():GetDungeonPlacementSeed() and not api.result.moved)
+            if treasure and not shop then byTreasure=byTreasure+1 end
+            if shop and not treasure then byShop=byShop+1 end
+        end
+        c.enableShopRoomType=false
+        api.result.outcome=""
+        TRS_TEST_RUN:postGameStarted(false)
+    end
+    local function verifyXLChoices()
+        local ids,count=treasures()
+        assert(api.result.outcome=="Matched" and api.result.attempts==levels)
+        assert((g:GetLevel():GetCurses() & 2)~=0 and count==2 and near(4))
+        assert(ids==current.original and not api.result.moved)
+        assert((levels==0)==current.hadDoor,"Wrong treasure-only decision")
+        if levels>0 then retriedTreasure=retriedTreasure+1 end
+        -- Only after verifying both unmodified XL treasures, prepare a separate
+        -- Shop-only doorway fixture if the game did not supply one naturally.
+        if byShop==0 and stagedShop<5 and not near(2) then
+            local wanted=api.set()
+            wanted:add(2)
+            if api.move(nil,wanted) and near(2) and not near(4) then
+                local seed=g:GetLevel():GetDungeonPlacementSeed()
+                c.enableRoomSwaps=false
+                c.enableShopRoomType=true
+                levels=0
+                api.result.outcome=""
+                TRS_TEST_RUN:postGameStarted(false)
+                assert(not TRS_TEST_RUN.search and levels==0 and not api.result.moved)
+                assert(seed==g:GetLevel():GetDungeonPlacementSeed())
+                assert(api.result.outcome=="Matched" and api.result.room=="Shop")
+                stagedShop=stagedShop+1
+            end
+        end
+        TRS_SAMPLE,current=nil,nil
+    end
     local function update()
         if delay>0 then delay=delay-1 return end
         if current then
             if TRS_TEST_RUN.search then return end
-            verify()
-            if TRS_XL and n==100 then
-                assert(moves>0 and moves<n and retries>0)
+            if current.rerollOnly then
+                local s=api.result
+                assert(not s.moved and s.outcome=="Matched" and near(2) and s.attempts==levels)
+                TRS_SAMPLE=nil
                 return ctx.finish()
+            end
+            if current.choices then
+                verifyXLChoices()
+                if n==100 then
+                    assert(moves>0 and moves<n and retries>0)
+                    assert(retriedTreasure==moves)
+                    ctx.log("SAMPLE XL staged Shop-only matches="..stagedShop)
+                    assert(byTreasure>0 and byShop+stagedShop>0,"Missing mixed room coverage")
+                    ctx.log(("SAMPLE treasure-only XL=%d retried=%d OR treasure-only=%d shop-only=%d"):format(
+                        n,retriedTreasure,byTreasure,byShop))
+                    return ctx.finish()
+                end
+            else
+                verify()
+                if TRS_XL then return testXLChoices() end
             end
             if n==80 and shops>=3 then
                 assert(moves>0 and moves<n and retries>0)
@@ -79,14 +217,14 @@ return function(ctx)
                     ctx.log(("SAMPLE %s moved=%d/%d"):format(name,moved[group],totals[group]))
                 end
                 ctx.log(("SAMPLE final starts=%d moved=%d retried=%d naturalShops=%d"):format(n,moves,retries,shops))
-                return ctx.finish()
+                return rerollOnly()
             end
         end
         Isaac.ExecuteCommand("reseed")
         local l = g:GetLevel()
         local seed, curse=l:GetDungeonPlacementSeed(), l:GetCurses()
         if seen[seed] or (not TRS_XL and (not near(4) or curse & 2 ~= 0)) then return end
-        local move=(seed//256)%4~=0
+        local move=(seed//256)%(g.Difficulty==1 and 6 or 3)~=0
         local shop=shops<3 and move and near(2)
         if not TRS_XL and ((not shop and n==80) or (n%3~=0 and curse~=0)) then return end
         seen[seed]=true
@@ -94,7 +232,10 @@ return function(ctx)
             if k:match("RoomType$") or k:match("^enableLevelCurse") then c[k]=false end
         end
         c.enableShopRoomType=shop
-        c.extendedSearch,c.showSearchText=true,false
+        c.enableRoomSwaps=true
+        c.classicTreasureOdds=true
+        c.showSearchText=false
+        if not TRS_XL and pairsChecked<80 then return compareChoices(seed,move) end
         c.enableLevelCurses=n%3~=1
         c.enableLevelCurseBlind=n%3==2
         current={seed=seed,move=move,shop=shop,curse=n%3==2 and 64 or curse}

@@ -204,7 +204,7 @@ def inject(source, case, edition="plus"):
         # Exercise the actual AB+ floor check, including its search result and safety gates.
         hook = "function ____exports.initAfterbirth(self)"
         change(hook, """function ____exports.testFloor(self, rooms)
-    local search = __TS__New(Search, rooms, nil, nil, 0, false)
+    local search = __TS__New(Search, rooms, nil, nil, 0)
     return complete(nil, search) and lastSearch.moved
 end
 """ + hook)
@@ -248,7 +248,7 @@ end
 
 def legacy_config(room):
     # A pre-2.0 configuration has neither the new enabled flag nor a search result.
-    config = {"__TSTL_CLASS": "Config", "enableLevelCurses": False, "extendedSearch": True,
+    config = {"__TSTL_CLASS": "Config", "enableLevelCurses": False,
               "enableTreasureRoomType": False, f"enable{room}RoomType": True}
     return {"modConfigMenu": {"persistent": {"config": config}}}
 
@@ -379,13 +379,16 @@ def run_case(profile, mod, case, bundle, args, language=0):
         write_json(mod / "save1.dat", {"trsLegacy": {"config": {
             "enableTreasureRoomType": False, "enableBedroomRoomType": True,
             "enableLevelCurses": True, "enableLevelCurseDarkness": True,
-            "extendedSearch": True, "showSearchText": True}}})
+            "showSearchText": True}}})
     else:
         preferences = legacy_config(room)
         config = preferences["modConfigMenu"]["persistent"]["config"]
         if case == "smoke":
             # Upgrade from a 2.0.1 save with progress explicitly enabled.
             config["showSearchProgress"] = True
+            config["extendedSearch"] = False  # Retired preference must not truncate searches.
+        if case in ("curse", "sacrifice", "dice-xl", "showcase"):
+            config["enableRoomSwaps"] = True
         if case == "dice-xl":
             config.update(enableTreasureRoomType=False, enableDiceRoomType=True,
                           enableLevelCurses=True, enableLevelCurseLabyrinth=True)

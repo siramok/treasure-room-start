@@ -38,6 +38,16 @@ return function(ctx)
         assert(api.locale.gameLanguage(nil) == lang)
         assert(api.locale.translate(nil, "Rooms", "unsupported") == "Rooms")
         assert(t("An unknown message") == "An unknown message")
+        local function checkHelp(opt,name,i)
+            if opt.Info then
+                local lines = menu.ConvertDisplayToTextTable(opt.Info, 260, fonts[1])
+                if #lines > 3 then ctx.log("OVERFLOW " .. name .. " " .. i .. " help") end
+                for _,line in ipairs(lines) do
+                    local pixels = fonts[1]:GetStringWidthUTF8(line)
+                    if pixels > 340 then ctx.log("OVERFLOW " .. name .. " " .. i .. " width " .. pixels) end
+                end
+            end
+        end
         local previous, minGap = 0, 76
         for _,name in ipairs({"Rooms", "Curses", "Settings", "Result", "About"}) do
             local page = assert(pages[t(name)], "Missing menu page " .. name)
@@ -45,20 +55,25 @@ return function(ctx)
             minGap = math.min(minGap, 76 - (previous + width)/2)
             previous = width
             for i, opt in ipairs(page) do
-                if opt.Info then
-                    local lines = menu.ConvertDisplayToTextTable(opt.Info, 260, fonts[1])
-                    if #lines > 3 then ctx.log("OVERFLOW " .. name .. " " .. i .. " help") end
-                    for _,line in ipairs(lines) do
-                        local pixels = fonts[1]:GetStringWidthUTF8(line)
-                        if pixels > 340 then ctx.log("OVERFLOW " .. name .. " " .. i .. " width " .. pixels) end
-                    end
-                end
+                checkHelp(opt,name,i)
             end
         end
         ctx.log("TAB GAP " .. minGap)
         assert(minGap >= 14, "Tab overlaps the selection arrow")
         local rooms = pages[t("Rooms")]
         assert(#rooms == 10 and rooms[1].Display():find(t("Treasure Rooms"),1,true))
+        local category=menu.GetCategoryIDByName("TR Start")
+        local tab=menu.MenuData[category].Subcategories[menu.GetSubcategoryIDByName(category,t("Rooms"))]
+        local rule=t("You can start next to any room you select.")
+        assert(tab.Info==rule,"Missing rule on Rooms tab")
+        checkHelp(tab,"Rooms tab",0)
+        for i,row in ipairs(rooms) do
+            local help=table.concat(row.Info or {}," ")
+            assert(not help:find(rule,1,true),"Repeated rule on room row "..i)
+            assert((help=="")==(i==4 or i==5 or i==10),"Unexpected help on row "..i)
+        end
+        assert(rooms[3].Info[1]==t("First-floor Shops are usually unlocked."))
+        assert(rooms[6].Info[1]==t("The entrance stays hidden."))
         local rows = pages[t("Result")]
         local s = api.result
         s.outcome, s.room, s.curse = "Matched", "Shop", "Darkness"
@@ -80,9 +95,37 @@ return function(ctx)
         assert(not curses[2].NoCursorHere and not curses[2].Color)
         curses[1].OnChange(disabled)
         local run = TRS_TEST_RUN
-        local progress = pages[t("Settings")][3]
+        local progress = pages[t("Settings")][2]
         assert(progress.Display():find(t("Show Search Text"),1,true))
         assert(not progress.CurrentSetting())
+        local swaps=pages[t("Settings")][3]
+        assert(swaps.Display():find(t("Allow Room Swaps"),1,true) and not swaps.CurrentSetting())
+        if TRS_EDITION=="plus" then
+            local classic=pages[t("Settings")][4]
+            local treasure=rooms[1]
+            assert(not treasure.NoCursorHere and treasure.Type==menu.OptionType.BOOLEAN)
+            assert(treasure.CurrentSetting() and treasure.Display()==t("Treasure Rooms")..": "..t("ON"))
+            assert(table.concat(treasure.Info," "):find(t("On XL, one treasure door is enough."),1,true))
+            assert(classic.Display():find(t("Use Original Treasure Odds"),1,true) and not classic.CurrentSetting())
+            assert(classic.NoCursorHere and classic.Color)
+            swaps.OnChange(true)
+            assert(not classic.NoCursorHere and not classic.CurrentSetting())
+            classic.OnChange(true)
+            assert(classic.CurrentSetting() and treasure.CurrentSetting())
+            rooms[3].OnChange(true)
+            assert(rooms[3].CurrentSetting() and treasure.CurrentSetting() and classic.CurrentSetting())
+            treasure.OnChange(false)
+            assert(rooms[3].CurrentSetting() and treasure.Display()==t("Treasure Rooms")..": "..t("OFF"))
+            assert(not classic.NoCursorHere and classic.CurrentSetting())
+            treasure.OnChange(true)
+            assert(classic.CurrentSetting() and not classic.NoCursorHere)
+            rooms[3].OnChange(false)
+            swaps.OnChange(false)
+            assert(classic.NoCursorHere and classic.Color and not classic.CurrentSetting())
+            swaps.OnChange(true)
+            assert(classic.CurrentSetting() and not classic.NoCursorHere)
+            classic.OnChange(false)
+        end
         local choices = api.set()
         choices:add(2)
         choices:add(24)

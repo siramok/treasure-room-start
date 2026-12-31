@@ -1,13 +1,37 @@
-// Pick a target once for the whole run, before any room or curse retries.
-export function rollNearbyTreasure(placement: number): boolean {
-  return Math.floor(placement / 256) % 4 === 0;
+// Rep+ can guarantee adjacent treasure, so rerolls alone cannot enforce classic odds.
+export function treasureDenominator(
+  plus: boolean,
+  hard: boolean,
+  options: {
+    readonly classicTreasureOdds: boolean;
+    readonly enableRoomSwaps: boolean;
+  },
+  treasureOnly: boolean,
+): 3 | 6 | undefined {
+  if (
+    !plus ||
+    treasureOnly ||
+    !options.classicTreasureOdds ||
+    !options.enableRoomSwaps
+  ) {
+    return undefined;
+  }
+  return hard ? 6 : 3;
+}
+
+export function rollNearbyTreasure(
+  placement: number,
+  denominator: number,
+): boolean {
+  return Math.floor(placement / 256) % denominator === 0;
 }
 
 // On XL, find a natural layout instead of moving either of the two treasures.
 export function shouldMoveTreasure(
   placement: number,
   xl: boolean,
-  wantNearby = rollNearbyTreasure(placement),
+  denominator: number,
+  wantNearby = rollNearbyTreasure(placement, denominator),
 ): boolean {
   return !xl && !wantNearby;
 }

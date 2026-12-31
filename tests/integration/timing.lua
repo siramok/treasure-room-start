@@ -102,7 +102,7 @@ return function(ctx)
         for k in pairs(c) do
             if k:match("RoomType$") or k:match("^enableLevelCurse") then c[k] = false end
         end
-        c.enableLevelCurses, c.enableDiceRoomType, c.extendedSearch = true, true, true
+        c.enableLevelCurses, c.enableDiceRoomType = true, true
         trial = trial + 1
         if trial > trials then c.enableLevelCurseDarkness = true end
         levels, commandMS, rollCount = 0, 0, 0

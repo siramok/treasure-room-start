@@ -1,5 +1,5 @@
 // This module has no game dependencies so the search rules can be tested in Node.
-export const QUICK_MS = 150;
+export const INITIAL_SEARCH_MS = 150;
 export const MAX_RESEEDS = 1000;
 
 // Newer Repentance+ builds expose zero-based gamepad IDs on players, but the Input functions
@@ -38,15 +38,6 @@ export function canReseed(
     }
   }
   return true;
-}
-
-// Only a treasure-only search can skip the roll. Otherwise guaranteed treasure would always win
-// when players enable it alongside other rooms.
-export function randomizeTreasure(
-  rooms: ReadonlySet<number>,
-  treasure: number,
-): boolean {
-  return rooms.size !== 1 || !rooms.has(treasure);
 }
 
 export function matchesRooms(
@@ -142,14 +133,11 @@ interface FloorCheck {
   readonly forced: boolean;
   readonly unchanged: boolean;
   readonly attempts: number;
-  readonly elapsed: number;
-  readonly extended: boolean;
 }
 
 // Evaluate the floor even when the last reroll used up the budget.
 export function checkFloor(check: FloorCheck): SearchResult {
-  const { roomsOK, cursesOK, forced, unchanged, attempts, elapsed, extended } =
-    check;
+  const { roomsOK, cursesOK, forced, unchanged, attempts } = check;
   if (roomsOK && cursesOK) {
     return "matched";
   }
@@ -159,7 +147,7 @@ export function checkFloor(check: FloorCheck): SearchResult {
   if (unchanged) {
     return "unchanged";
   }
-  if (attempts >= MAX_RESEEDS || (!extended && elapsed >= QUICK_MS)) {
+  if (attempts >= MAX_RESEEDS) {
     return "limit";
   }
   return "continue";

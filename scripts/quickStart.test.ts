@@ -6,10 +6,10 @@ import {
   preferredDestination,
   rollNearbyTreasure,
   shouldMoveTreasure,
+  treasureDenominator,
 } from "../src/classicStart.ts";
 import {
   MAX_RESEEDS,
-  QUICK_MS,
   applyCurse,
   canFitAnotherReroll,
   canReseed,
@@ -18,7 +18,6 @@ import {
   inputSlot,
   matchesCurse,
   matchesRooms,
-  randomizeTreasure,
   selectedCurse,
   wantsToStop,
   withoutLabyrinth,
@@ -65,8 +64,6 @@ const ordinary = {
   forced: false,
   unchanged: false,
   attempts: 1,
-  elapsed: 25,
-  extended: true,
 } as const;
 
 test("room selection accepts either room, including a planetarium alone on XL", () => {
@@ -141,41 +138,66 @@ test("the search overlay lists rooms as alternatives and curses separately", () 
   assert.deepEqual(lines, ["Treasure or", "Planetarium", "No curses"]);
 });
 
-test("only treasure by itself skips automatic placement", () => {
-  for (const types of [[], [planetarium], [treasure, planetarium]]) {
-    assert.ok(randomizeTreasure(new Set(types), treasure));
+const classic = {
+  classicTreasureOdds: true,
+  enableRoomSwaps: true,
+};
+
+test("classic placement requires Rep+, explicit opt-in and permission to swap", () => {
+  for (const plus of [false, true]) {
+    for (const enableRoomSwaps of [false, true]) {
+      for (const classicTreasureOdds of [false, true]) {
+        const options = {
+          enableRoomSwaps,
+          classicTreasureOdds,
+        };
+        const active = plus && enableRoomSwaps && classicTreasureOdds;
+        assert.equal(
+          treasureDenominator(plus, false, options, true),
+          undefined,
+        );
+        assert.equal(treasureDenominator(plus, true, options, true), undefined);
+        assert.equal(
+          treasureDenominator(plus, false, options, false),
+          active ? 3 : undefined,
+        );
+        assert.equal(
+          treasureDenominator(plus, true, options, false),
+          active ? 6 : undefined,
+        );
+      }
+    }
   }
-  assert.ok(!randomizeTreasure(new Set([treasure]), treasure));
 });
 
-test("treasure stays near spawn on one in four placement rolls", () => {
-  for (const lowBits of [0, 1, 2, 3, 4, 255]) {
-    const choices = Array.from({ length: 1000 }, (_, index) =>
-      shouldMoveTreasure(index * 256 + lowBits, false),
-    );
-    assert.equal(choices.filter(Boolean).length, 750);
+test("classic odds target one in three Normal and one in six Hard starts", () => {
+  for (const hard of [false, true]) {
+    const denominator = treasureDenominator(true, hard, classic, false);
+    assert.ok(denominator !== undefined);
+    for (const lowBits of [0, 1, 2, 3, 4, 255]) {
+      const near: boolean[] = Array.from({ length: 1200 }, (_, index) =>
+        rollNearbyTreasure(index * 256 + lowBits, denominator),
+      );
+      assert.equal(near.filter(Boolean).length, hard ? 200 : 400);
+    }
   }
 });
 
-test("treasure proximity is decided once, independently of the final layout", () => {
-  const keep = rollNearbyTreasure(1024);
-  const distant = rollNearbyTreasure(256);
-  assert.equal(keep, true);
-  assert.equal(distant, false);
-  assert.ok(!shouldMoveTreasure(256, false, keep));
-  assert.ok(shouldMoveTreasure(1024, false, distant));
-  assert.ok(!shouldMoveTreasure(1024, true, distant));
-  assert.ok(!shouldMoveTreasure(256, true, keep));
-  const goals = Array.from({ length: 1000 }, (_, i) =>
-    rollNearbyTreasure(i * 256),
-  );
-  assert.equal(goals.filter(Boolean).length, 250);
-});
-
-test("XL always keeps its natural layout", () => {
-  assert.ok(!shouldMoveTreasure(256, true));
-  assert.ok(shouldMoveTreasure(256, false));
-  assert.ok(!shouldMoveTreasure(1024, false));
+test("placement retries preserve the original decision and never move treasure on XL", () => {
+  for (const hard of [false, true]) {
+    const denominator = treasureDenominator(true, hard, classic, false);
+    assert.ok(denominator !== undefined);
+    const keep = rollNearbyTreasure(1536, denominator);
+    const distant = rollNearbyTreasure(256, denominator);
+    assert.equal(keep, true);
+    assert.equal(distant, false);
+    assert.ok(!shouldMoveTreasure(256, false, denominator, keep));
+    assert.ok(shouldMoveTreasure(1536, false, denominator, distant));
+    assert.ok(!shouldMoveTreasure(1536, true, denominator, distant));
+    assert.ok(!shouldMoveTreasure(256, true, denominator));
+    assert.ok(shouldMoveTreasure(256, false, denominator));
+    assert.ok(!shouldMoveTreasure(1536, false, denominator));
+  }
 });
 
 test("a natural match survives an unavailable treasure swap", () => {
@@ -420,7 +442,7 @@ test("direct curse selection preserves unrelated bits and stops on a conflict", 
   );
 });
 
-test("quick search keeps its budget and extended search has only an attempt cap", () => {
+test("search continues until the reroll limit or an unchanged floor", () => {
   assert.equal(
     checkFloor({
       ...ordinary,
@@ -431,22 +453,6 @@ test("quick search keeps its budget and extended search has only an attempt cap"
   assert.equal(
     checkFloor({
       ...ordinary,
-      elapsed: QUICK_MS,
-      extended: false,
-    }),
-    "limit",
-  );
-  assert.equal(
-    checkFloor({
-      ...ordinary,
-      elapsed: QUICK_MS,
-    }),
-    "continue",
-  );
-  assert.equal(
-    checkFloor({
-      ...ordinary,
-      elapsed: 60_000,
       attempts: MAX_RESEEDS - 1,
     }),
     "continue",
@@ -483,7 +489,6 @@ test("the last possible matching floor is accepted", () => {
       ...ordinary,
       roomsOK: true,
       attempts: MAX_RESEEDS,
-      elapsed: 60_000,
     }),
     "matched",
   );

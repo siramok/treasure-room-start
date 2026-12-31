@@ -34,7 +34,7 @@ return function(ctx)
         for k in pairs(config) do
             if k:match("RoomType$") or k:match("^enableLevelCurse") then config[k] = false end
         end
-        config.enableLevelCurses, config.extendedSearch = false, true
+        config.enableLevelCurses = false
         config.showSearchText = true
         current = filters[index]
         for _, room in ipairs(current) do config["enable" .. room .. "RoomType"] = true end

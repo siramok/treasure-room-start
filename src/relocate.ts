@@ -52,11 +52,15 @@ function compatible(
     if ((doors & (1 << slot)) === 0) {
       return false;
     }
+    // A Super Secret Room's only neighbor must stay ordinary. A matching door mask alone would let
+    // a Treasure Room replace that neighbor.
     if (
-      data.Type === RoomType.SECRET ||
       data.Type === RoomType.SUPER_SECRET ||
       data.Type === RoomType.ULTRA_SECRET
     ) {
+      return false;
+    }
+    if (data.Type === RoomType.SECRET) {
       if (movingSecret) {
         return false;
       }
@@ -72,6 +76,27 @@ function compatible(
     exits++;
   }
   return exits === 1;
+}
+
+// A Secret or Curse Room would disqualify the intervening red room as an approach to an Ultra
+// Secret Room. Check only the position it moves to.
+function blocksUltraSecret(
+  rooms: readonly RoomDescriptor[],
+  index: number,
+  incoming: RoomType,
+): boolean {
+  if (incoming !== RoomType.CURSE && incoming !== RoomType.SECRET) {
+    return false;
+  }
+  return rooms.some((room) => {
+    if (room.Data?.Type !== RoomType.ULTRA_SECRET) {
+      return false;
+    }
+    const other = room.SafeGridIndex;
+    const dx = Math.abs((index % 13) - (other % 13));
+    const dy = Math.abs(Math.floor(index / 13) - Math.floor(other / 13));
+    return dx + dy === 2;
+  });
 }
 
 // Approximate rarity by how often each type appeared on our first-floor samples. This order only
@@ -176,6 +201,7 @@ export function relocateTreasure(
       candidate.SafeGridIndex !== start &&
       untouched(candidate, legacy) &&
       !candidate.SacrificeDone &&
+      !blocksUltraSecret(rooms, from.SafeGridIndex, candidate.Data.Type) &&
       (requested === undefined ||
         (candidate.ShopItemIdx === from.ShopItemIdx &&
           candidate.ShopItemDiscountIdx === from.ShopItemDiscountIdx)) &&

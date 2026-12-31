@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.3
+
+- Room swaps are off by default, including after an update. TRS rerolls the first floor without moving rooms. To allow swaps for faster searches, turn on **TR Start → Settings → Allow Room Swaps**.
+- On Repentance+, selecting only **Treasure Rooms** makes TRS check for a usable treasure door, even on XL floors. Select several room types and any one of them counts.
+- Added **Use Original Treasure Odds** to Repentance+. It requires **Allow Room Swaps**. With all room types off, it targets treasure next door on 1 in 3 Normal runs and 1 in 6 Hard runs. It has no effect when Treasure Rooms is your only choice.
+- Removed **Keep Searching**. Searches now continue automatically for up to 1,000 rerolls, even if you previously turned the setting off. The timer keeps running in SPEED!
+- Room swaps now preserve the ordinary room leading to a Super Secret Room and avoid placing Curse or Secret Rooms beside potential entrances to Ultra Secret Rooms.
+- Fixed an Afterbirth+ error that could interrupt long searches.
+- The **Rooms** tab explains how multiple selections work. Individual rooms now show tips about key costs, hidden entrances and other details.
+
 ## 2.0.2
 
 ### Restarts and search text

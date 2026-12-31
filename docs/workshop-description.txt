@@ -1,19 +1,25 @@
-This mod lets you choose which rooms you start next to and which curses you start with. By default, only Treasure Rooms are enabled and curses work just like they do in the vanilla game.
+Choose which rooms you start next to and which curses you start with. By default, Treasure Room Start looks for a Treasure Room next door and leaves curses to the game.
 
-Treasure Room Start was created using the [url=https://isaacscript.github.io/]IsaacScript framework[/url]. The source code can be [url=https://github.com/siramok/treasure-room-start]found on GitHub[/url] for those interested.
+[b]New in 2.0.3[/b]
+TRS is back to rerolling the first floor without moving rooms. Room swaps are off by default, including after you update. For faster searches, turn on [b]Allow Room Swaps[/b] in [b]TR Start → Settings[/b].
 
-[h1]Features[/h1]
+[h1]Choosing your start[/h1]
 [list]
-[*] Start next to a room of your choice (Treasure Room, Planetarium, Library, Shop, etc.).
-[*] Pick a starting curse, or disable curses on the first floor.
-[*] If you miss the old random starts, turn off all the room types on Repentance+. You'll still get a Treasure Room next door every now and then.
-[*] Automatic rerolls preserve your win streak. Holding R to restart a run still resets it.
-[*] Now supports French, German, Japanese, Korean, Russian, Simplified Chinese and Spanish in addition to English.
+[*] Enable only Treasure Rooms to start next to one, even on XL floors.
+[*] Select several room types and any one of them counts. For example, if you pick Shops and Libraries, either one is a match.
+[*] To start next to a Planetarium, unlock Planetariums and make them your only room choice. Other rooms can still appear next door.
+[*] Pick one or more starting curses, or turn on Disable Starting Curses for an uncursed first floor.
+[*] TRS checks the original floor first, then tries up to 1,000 rerolls. Automatic rerolls preserve your win streak. Holding R to restart still resets it.
 [/list]
 
 [h1]Configuration[/h1]
-I recommend subscribing to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3701683951]Mod Config Menu - Impure[/url] to configure this mod. During a run, press L (or click the right stick) and select [b]TR Start[/b]. Your settings apply to new runs and restarts with R.
+I recommend subscribing to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3701683951]Mod Config Menu - Impure[/url]. During a run, press L or click the right stick and select [b]TR Start[/b]. Your choices apply to new runs and restarts with R.
 
-For example, to start on an XL floor next to either a Shop or a Library, enable just those two room types and select Curse of the Labyrinth.
+Search text is off by default. Turn on [b]Show Search Text[/b] to see progress and cancel a long search. You can check the last search under [b]Result[/b].
 
-If you've made a custom challenge, you can enable Treasure Room Start for it by [url=https://github.com/siramok/treasure-room-start#for-custom-challenge-authors]registering your challenge by name in Lua[/url].
+[b]Repentance+ only[/b]
+The optional [b]Use Original Treasure Odds[/b] setting requires [b]Allow Room Swaps[/b]. With all room types off, it targets a Treasure Room next door on 1 in 3 Normal runs and 1 in 6 Hard runs. It has no effect if Treasure Rooms is your only selection.
+
+TRS supports English, French, German, Japanese, Korean, Russian, Simplified Chinese and Spanish.
+
+Built with [url=https://isaacscript.github.io/]IsaacScript[/url]. [url=https://github.com/siramok/treasure-room-start]Source code[/url] · [url=https://github.com/siramok/treasure-room-start#for-custom-challenge-authors]Custom challenge support[/url]

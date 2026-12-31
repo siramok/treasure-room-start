@@ -10,7 +10,8 @@ export class LoadingScreen {
       this.sprite.Load("gfx/ui/loading.anm2", true);
       if (this.sprite.IsLoaded()) {
         this.sprite.SetFrame(this.sprite.GetDefaultAnimation(), 0);
-        this.sprite.Color = Color(0, 0, 0, 1);
+        // Afterbirth+ requires explicit color offsets and render clamps.
+        this.sprite.Color = Color(0, 0, 0, 1, 0, 0, 0);
       }
     }
   }
@@ -21,7 +22,8 @@ export class LoadingScreen {
       return;
     }
     sprite.Scale = Vector(width / 480, height / 270);
-    sprite.Render(Vector(0, 0));
+    const zero = Vector(0, 0);
+    sprite.Render(zero, zero, zero);
     this.covered = true;
   }
 

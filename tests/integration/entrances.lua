@@ -79,7 +79,7 @@ return function(ctx)
                 -- Count at most one additional room per layout. Skip natural
                 -- matches and keep the same placement roll as the real search.
                 if treasure then defaultStart(seed) end
-                if treasure and (seed // 256) % 4 ~= 0 then
+                if treasure and (seed // 256) % (g.Difficulty==1 and 6 or 3) ~= 0 then
                     local types = api.set()
                     for t in pairs(expected) do
                         if not nearby[t] then types:add(t) end
